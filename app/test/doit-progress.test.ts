@@ -2,7 +2,8 @@
 // what is read of it and what is not, the one function that writes, what a
 // change may and may not do to what is already written, forgetting, the step
 // a reader came for when a need sent them to another step first, and the way
-// back to the chapter.
+// back to the main site: to the chapter, or to the rabbit hole, whose card
+// the reader pressed.
 //
 // "Another tab" is a second caller on the same storage, or a write made
 // behind this one's back, as in the tests of the wallet's key store.
@@ -17,7 +18,7 @@ import {
   STRIP_MS,
   applyChange,
   cameByCard,
-  cameFromChapter,
+  cameFromSite,
   chapterLink,
   doneFollowed,
   doneWith,
@@ -30,6 +31,7 @@ import {
   parseProgress,
   readProgress,
   restartStep,
+  roadRabbitHole,
   roadStart,
   stripStep,
   validFrom,
@@ -41,7 +43,7 @@ import {
 } from '../src/lib/doit/progress.ts';
 import { stepState } from '../src/lib/doit/judge.ts';
 import { readsCoins, readsTransactions } from '../src/lib/router.ts';
-import { STEP_DEFS, partCount, sendPart } from '../src/lib/doit/steps.ts';
+import { RABBIT_HOLES, STEP_DEFS, partCount, sendPart, waysBack } from '../src/lib/doit/steps.ts';
 import { RECORD_KEY } from '../src/lib/keystore.ts';
 import { FP, NOW, OTHER_FP, frozen, note, started, ticks, txid } from './doit-worlds.ts';
 import { BlockedStorage, FullStorage, MemoryStorage } from './engine-fakes.ts';
@@ -137,9 +139,14 @@ test('a field that fails its check is dropped alone', () => {
   const bad: Record<keyof StepNote, unknown[]> = {
     started: [false, 1, 'true', null, {}],
     doneAt: [-1, 1.5, '1800000000000', null, Number.MAX_SAFE_INTEGER, 8_640_000_000_000_001, {}],
-    // Anything but the step's own chapter page: a plain path of the main site that is another page, another
-    // step's chapter, the right page written another way, another host, something that is no text.
+    // Anything but a page that holds the step's card: a plain path of the main site that is another page, another
+    // step's chapter, a rabbit hole that holds another step's card, the right page written another way, another
+    // host, something that is no text.
     from: [
+      '/rabbit-hole/bitcoin-faucet-2010',
+      '/rabbit-hole/seed-backup-strategies',
+      '/es/a-fondo/utxos',
+      '/rabbit-hole/mempool/',
       '/newsletter',
       '/',
       '/journey',
@@ -768,6 +775,53 @@ const CHAPTER_PAGES: Record<StepId, readonly [en: string, es: string]> = {
 const ALL_PAGES = [...new Set(Object.values(CHAPTER_PAGES).flat())];
 
 /**
+ * The pages of the rabbit holes that hold a step's card, by step: the other ways back there are. Written out
+ * here, and not read from steps.ts, for the same reason: these are the pages the wallet leads a reader to.
+ * "Pass it on" has none. Two rabbit holes have a Spanish page, and two have none.
+ */
+const HOLE_PAGES: Record<StepId, readonly string[]> = {
+  'hold-some': ['/rabbit-hole/bitcoin-faucet-2010', '/es/a-fondo/faucet-de-bitcoin-2010'],
+  'pass-it-on': [],
+  'no-balances': ['/rabbit-hole/utxos', '/es/a-fondo/utxos'],
+  'waiting-room': ['/rabbit-hole/mempool'],
+  'the-seed': ['/rabbit-hole/seed-backup-strategies'],
+  'prove-the-backup': ['/rabbit-hole/seed-backup-strategies'],
+};
+
+/** Every way back of a step: the two pages of its chapter, then the pages of the rabbit holes that hold its card. */
+const WAYS: Record<StepId, readonly string[]> = {
+  'hold-some': [...CHAPTER_PAGES['hold-some'], ...HOLE_PAGES['hold-some']],
+  'pass-it-on': [...CHAPTER_PAGES['pass-it-on'], ...HOLE_PAGES['pass-it-on']],
+  'no-balances': [...CHAPTER_PAGES['no-balances'], ...HOLE_PAGES['no-balances']],
+  'waiting-room': [...CHAPTER_PAGES['waiting-room'], ...HOLE_PAGES['waiting-room']],
+  'the-seed': [...CHAPTER_PAGES['the-seed'], ...HOLE_PAGES['the-seed']],
+  'prove-the-backup': [...CHAPTER_PAGES['prove-the-backup'], ...HOLE_PAGES['prove-the-backup']],
+};
+
+/** Every page of a rabbit hole in the table, once: six. */
+const ALL_HOLE_PAGES = [...new Set(Object.values(HOLE_PAGES).flat())];
+
+/** Every page that is a way back of some step, once: the six chapter pages and the six pages of rabbit holes. */
+const ALL_WAYS = [...ALL_PAGES, ...ALL_HOLE_PAGES];
+
+/** The steps that have a card on a page of a rabbit hole, in the contract's order: what a done ending may name there. */
+const cardsOn = (page: string): StepId[] => STEPS.filter((id) => HOLE_PAGES[id].includes(page));
+
+/**
+ * Every address a link back to a rabbit hole can have, whatever the note holds: for each page of a rabbit hole
+ * and each step with a card on it, the step's card ("#do-<step>"), the step alone as done, and the step as done
+ * with the other step that has a card on the same page, where there is one. 16: four for the two pages of the
+ * rabbit hole with the key bitcoin-faucet-2010, four for the two of utxos, two for mempool, and six for the
+ * one page that holds two cards.
+ */
+const EVERY_HOLE_LINK: readonly string[] = ALL_HOLE_PAGES.flatMap((page) =>
+  cardsOn(page).flatMap((id) => {
+    const others = cardsOn(page).filter((other) => other !== id);
+    return [`${SITE}${page}#do-${id}`, `${SITE}${page}#done=${id}`, ...others.map((other) => `${SITE}${page}#done=${id},${other}`)];
+  }),
+);
+
+/**
  * The 17 endings a done step's link back can have: the step being left, then the other done steps of its
  * chapter in the contract's order. Written out here, and not worked out, so that a change to the rule is a
  * change somebody made on purpose in two places.
@@ -795,6 +849,32 @@ const NO_WAY_BACK: unknown[] = [
   // Other pages of the main site: plain paths, each of them, and none of them the chapter of a step.
   '/',
   '/journey',
+  // Rabbit holes that hold no card, the list of them, and a rabbit hole's page written another way. A page
+  // that the table has in English only has no Spanish form here: the wallet makes no address up.
+  '/rabbit-hole',
+  '/rabbit-holes',
+  '/rabbit-hole/coin-selection',
+  '/rabbit-hole/brain-wallets',
+  '/es/a-fondo',
+  '/es/a-fondo/mempool',
+  '/es/a-fondo/seed-backup-strategies',
+  '/es/rabbit-hole/utxos',
+  '/a-fondo/utxos',
+  '/rabbit-hole/utxos/',
+  '/rabbit-hole/UTXOS',
+  '/Rabbit-Hole/utxos',
+  '/rabbit-hole/utxos?x=1',
+  '/rabbit-hole/utxos#do-no-balances',
+  '/rabbit-hole/utxos-2',
+  '/rabbit-hole/mempool/extra',
+  '/rabbit-hole//mempool',
+  'rabbit-hole/mempool',
+  'https://www.learnbitcoin.com/rabbit-hole/mempool',
+  '//www.learnbitcoin.com/rabbit-hole/mempool',
+  '//evil.example/rabbit-hole/mempool',
+  '/rabbit-hole/bitcoin-faucet-2010 ',
+  '/rabbit-hole/bitcoin-faucet-2010\n',
+  '%2Frabbit-hole%2Fbitcoin-faucet-2010',
   '/journey/',
   '/newsletter',
   '/glossary/utxo-unspent-transaction-output',
@@ -884,26 +964,73 @@ test('the six chapter pages: the main site\'s own addresses, with no slash at th
   }
 });
 
-test('a way back counts only when it is the step\'s own chapter page, in English or in Spanish', () => {
+test('the six pages of rabbit holes that hold a card: the main site\'s own addresses, each listed for the steps whose card it holds and for no other', () => {
+  assert.deepEqual(ALL_HOLE_PAGES, [
+    '/rabbit-hole/bitcoin-faucet-2010',
+    '/es/a-fondo/faucet-de-bitcoin-2010',
+    '/rabbit-hole/utxos',
+    '/es/a-fondo/utxos',
+    '/rabbit-hole/mempool',
+    '/rabbit-hole/seed-backup-strategies',
+  ]);
+  // The table in steps.ts says the same, row for row: a step's pages here are the pages of the rows that list it.
   for (const id of STEPS) {
-    const own = CHAPTER_PAGES[id];
-    // The step's own chapter, in either language: kept, as it is.
+    const listed = RABBIT_HOLES.filter((hole) => hole.steps.includes(id)).flatMap((hole) => LANGS.map((lang) => hole.path[lang]).filter((path) => path !== undefined));
+    assert.deepEqual(listed, [...HOLE_PAGES[id]], id);
+    assert.deepEqual(waysBack(id), [...WAYS[id]], id);
+  }
+  for (const path of ALL_HOLE_PAGES) {
+    assert.match(path, /^(\/[a-z0-9]+(-[a-z0-9]+)*)+$/, path);
+    assert.ok(!path.endsWith('/'), path);
+    assert.ok(!ALL_PAGES.includes(path), `${path}: a rabbit hole's page is no chapter's`);
+    assert.ok(path.startsWith('/rabbit-hole/') || path.startsWith('/es/a-fondo/'), path);
+  }
+  assert.equal(ALL_WAYS.length, 12);
+  // Which steps have a card on which page.
+  assert.deepEqual(ALL_HOLE_PAGES.map(cardsOn), [['hold-some'], ['hold-some'], ['no-balances'], ['no-balances'], ['waiting-room'], ['the-seed', 'prove-the-backup']]);
+  assert.equal(EVERY_HOLE_LINK.length, 16);
+  assert.equal(new Set([...EVERY_LINK, ...EVERY_HOLE_LINK]).size, 62);
+});
+
+test('a way back counts only when it is a page that holds the step\'s card: its own chapter in English or in Spanish, or a rabbit hole that the table lists for it', () => {
+  for (const id of STEPS) {
+    const own = WAYS[id];
+    // The step's own chapter, in either language, and each page of a rabbit hole that holds its card: kept, as it is.
     for (const path of own) assert.equal(validFrom(id, path), path, `${id}: ${path}`);
-    // Another step's chapter is none: the reader would be sent to a page that has no card for this step.
-    for (const path of ALL_PAGES) {
+    // Another step's chapter is none, and neither is a rabbit hole that holds another step's card: the reader
+    // would be sent to a page that has no card for this step.
+    for (const path of ALL_WAYS) {
       if (!own.includes(path)) assert.equal(validFrom(id, path), null, `${id}: ${path}`);
+    }
+    // A listed page counts character for character, and in no other spelling: a slash more, capitals, a query,
+    // an ending, the whole address.
+    for (const path of own) {
+      for (const other of [`${path}/`, path.toUpperCase(), `${path}?x=1`, `${path}#do-${id}`, `${SITE}${path}`, `/${path}`, ` ${path}`, `${path} `, encodeURIComponent(path)]) {
+        assert.equal(validFrom(id, other), null, `${id}: ${other}`);
+      }
     }
     // And nothing else is one, for any step.
     for (const value of NO_WAY_BACK) assert.equal(validFrom(id, value), null, `${id}: ${JSON.stringify(value)}`);
   }
-  // So, over every step, the rule lets exactly two values through.
-  const tried = [...ALL_PAGES, ...NO_WAY_BACK];
+  // So, over every step, the rule lets exactly the step's own ways back through: two for "Pass it on", three
+  // for a step with a card in a rabbit hole that has an English page only, four at the most.
+  const tried = [...ALL_WAYS, ...NO_WAY_BACK];
   for (const id of STEPS) {
-    assert.deepEqual(tried.filter((value) => validFrom(id, value) !== null), [...CHAPTER_PAGES[id]], id);
+    assert.deepEqual(tried.filter((value) => validFrom(id, value) !== null), [...WAYS[id]], id);
   }
+  assert.deepEqual(STEPS.map((id) => WAYS[id].length), [4, 2, 4, 3, 3, 3]);
+  // The Spanish form of a page that the table has in English only is none, for the step whose card that page holds.
+  assert.equal(validFrom('waiting-room', '/es/a-fondo/mempool'), null);
+  assert.equal(validFrom('the-seed', '/es/a-fondo/seed-backup-strategies'), null);
+  assert.equal(validFrom('prove-the-backup', '/es/a-fondo/seed-backup-strategies'), null);
+  // A page that holds the card of one step of a chapter is no way back for the chapter's other steps.
+  assert.equal(validFrom('pass-it-on', '/rabbit-hole/utxos'), null);
+  assert.equal(validFrom('pass-it-on', '/rabbit-hole/mempool'), null);
+  assert.equal(validFrom('no-balances', '/rabbit-hole/mempool'), null);
+  assert.equal(validFrom('waiting-room', '/rabbit-hole/utxos'), null);
 });
 
-test('the way back in a step\'s address: the decoded value of the first "from", when it is the step\'s own chapter page', () => {
+test('the way back in a step\'s address: the decoded value of the first "from", when it is a page that holds the step\'s card', () => {
   assert.equal(fromOfSearch('pass-it-on', '?from=/journey/how-bitcoin-works'), '/journey/how-bitcoin-works');
   assert.equal(fromOfSearch('pass-it-on', 'from=/journey/how-bitcoin-works'), '/journey/how-bitcoin-works');
   assert.equal(fromOfSearch('pass-it-on', '?from=/es/recorrido/como-funciona-bitcoin'), '/es/recorrido/como-funciona-bitcoin');
@@ -919,10 +1046,18 @@ test('the way back in a step\'s address: the decoded value of the first "from", 
     assert.equal(fromOfSearch(id, '?from=/journey/how-bitcoin-works'), null, id);
     assert.equal(fromOfSearch(id, '?from=%2Fes%2Frecorrido%2Fcomo-funciona-bitcoin'), null, id);
   }
-  // Every step takes its own two pages from its address, and no other step's.
+  // A card in a rabbit hole names its own page the same way, and the step whose card it is takes it.
+  assert.equal(fromOfSearch('hold-some', '?from=/rabbit-hole/bitcoin-faucet-2010'), '/rabbit-hole/bitcoin-faucet-2010');
+  assert.equal(fromOfSearch('hold-some', '?from=%2Fes%2Fa-fondo%2Ffaucet-de-bitcoin-2010'), '/es/a-fondo/faucet-de-bitcoin-2010');
+  assert.equal(fromOfSearch('prove-the-backup', '?from=/rabbit-hole/seed-backup-strategies'), '/rabbit-hole/seed-backup-strategies');
+  // The same address on a step whose card that page does not hold: no way back.
+  assert.equal(fromOfSearch('hold-some', '?from=/rabbit-hole/utxos'), null);
+  assert.equal(fromOfSearch('pass-it-on', '?from=/rabbit-hole/utxos'), null);
+  assert.equal(fromOfSearch('waiting-room', '?from=/es/a-fondo/mempool'), null, 'that page has no Spanish form in the table');
+  // Every step takes its own ways back from its address, and no other step's.
   for (const id of STEPS) {
-    for (const path of ALL_PAGES) {
-      const expected = CHAPTER_PAGES[id].includes(path) ? path : null;
+    for (const path of ALL_WAYS) {
+      const expected = WAYS[id].includes(path) ? path : null;
       assert.equal(fromOfSearch(id, `?from=${path}`), expected, `${id}: ${path}`);
       assert.equal(fromOfSearch(id, `?from=${encodeURIComponent(path)}`), expected, `${id}: ${path}, encoded`);
     }
@@ -964,9 +1099,32 @@ test('the way back in a step\'s address: the decoded value of the first "from", 
     '?from=/journey/how-bitcoin-works%23done%3Dpass-it-on',
   ];
   for (const search of hostile) assert.equal(fromOfSearch('pass-it-on', search), null, search);
+  // The same for a rabbit hole's page, on the step whose card it holds.
+  const hostileHole = [
+    '?From=/rabbit-hole/mempool',
+    '?from=/rabbit-hole/mempool/',
+    '?from=/rabbit-hole/mempool%2F',
+    '?from=/Rabbit-Hole/Mempool',
+    '?from=/rabbit-hole/MEMPOOL',
+    '?from=%252Frabbit-hole%252Fmempool',
+    '?from=/rabbit-hole/mempool?x=1',
+    '?from=/rabbit-hole/mempool%23done%3Dwaiting-room',
+    '?from=https%3A%2F%2Fwww.learnbitcoin.com%2Frabbit-hole%2Fmempool',
+    '?from=//www.learnbitcoin.com/rabbit-hole/mempool',
+    '?from=//evil.example/rabbit-hole/mempool',
+    '?from=/rabbit-hole/mempool%0a',
+    '?from=/rabbit-hole',
+    '?from=/rabbit-hole/',
+    '?from=/rabbit-hole/coin-selection',
+    '?from=/es/a-fondo/mempool',
+    '?from=//evil.example&from=/rabbit-hole/mempool',
+    '?from[]=/rabbit-hole/mempool',
+  ];
+  for (const search of hostileHole) assert.equal(fromOfSearch('waiting-room', search), null, search);
+  assert.equal(fromOfSearch('waiting-room', '?from=/rabbit-hole/mempool&from=//evil.example'), '/rabbit-hole/mempool', 'the first one decides');
 });
 
-test('"Back to the chapter" leads to the step\'s own chapter and nowhere else: the card until the step is done, and once it is done the step and the other done steps of its chapter', () => {
+test('for a road that began at a chapter, or at no page: "Back to the chapter" leads to the step\'s own chapter and nowhere else: the card until the step is done, and once it is done the step and the other done steps of its chapter', () => {
   for (const id of STEPS) {
     const [english, spanish] = CHAPTER_PAGES[id];
     for (const lang of LANGS) {
@@ -983,8 +1141,9 @@ test('"Back to the chapter" leads to the step\'s own chapter and nowhere else: t
       }
       // The rule is applied again when the link is built. A note that names any other page (written by hand, or
       // handed in by a caller that never read it through this file) does not get to choose the address: the link
-      // is the step's own chapter in the page's language, as if the note named no page at all.
-      const others = [...ALL_PAGES.filter((path) => path !== english && path !== spanish), ...NO_WAY_BACK.filter((value): value is string => typeof value === 'string')];
+      // is the step's own chapter in the page's language, as if the note named no page at all. A rabbit hole
+      // that holds another step's card is such a page.
+      const others = [...ALL_WAYS.filter((path) => !WAYS[id].includes(path)), ...NO_WAY_BACK.filter((value): value is string => typeof value === 'string')];
       for (const from of others) {
         assert.equal(chapterLink(SITE, id, lang, alone(id, { started: true, from })), `${SITE}${own}#do-${id}`, `${id} ${lang}: ${from}`);
         assert.equal(chapterLink(SITE, id, lang, alone(id, { started: true, from, doneAt: NOW })), `${SITE}${own}#done=${id}`, `${id} ${lang}: ${from}`);
@@ -995,9 +1154,10 @@ test('"Back to the chapter" leads to the step\'s own chapter and nowhere else: t
     }
   }
 
-  // Every link there can be, for a step that no need sent the reader to: each of the 64 sets of done steps,
-  // each step, both languages, and every kind of way back. The main site's address, a chapter's page, and the
-  // ending. Nothing else is ever in it.
+  // Every link there can be, for a step that no need sent the reader to and whose way back is no rabbit hole:
+  // each of the 64 sets of done steps, each step, both languages, and every such kind of way back. The main
+  // site's address, a chapter's page, and the ending. Nothing else is ever in it. (The links that lead to a
+  // rabbit hole have a test of their own, below.)
   const links = new Set<string>();
   for (let bits = 0; bits < 1 << STEPS.length; bits++) {
     const isDone = (id: StepId): boolean => ((bits >> STEPS.indexOf(id)) & 1) === 1;
@@ -1392,7 +1552,7 @@ test('the step a reader came for is written by the press of a need\'s link, and 
   earlier = applyChange(earlier, open('hold-some', NOW + 1));
   earlier = applyChange(earlier, tick('hold-some', 1, NOW + 2));
   earlier = applyChange(earlier, open('pass-it-on', NOW + 3));
-  assert.deepEqual([ledBackTo(earlier, 'hold-some'), cameFromChapter(earlier, 'pass-it-on')], ['the-seed', false]);
+  assert.deepEqual([ledBackTo(earlier, 'hold-some'), cameFromSite(earlier, 'pass-it-on')], ['the-seed', false]);
   const later = applyChange(earlier, detour('hold-some', 'pass-it-on'));
   // The step they gave up is not named any more, and this road leaves no name in its place.
   assert.deepEqual(later.steps, {
@@ -1402,7 +1562,7 @@ test('the step a reader came for is written by the press of a need\'s link, and 
   });
   assert.deepEqual([later.following, later.followedAt], [earlier.following, earlier.followedAt], 'nothing else changes');
   // So "Hold some" leads back to no step, and its link back leads to its own chapter: the screens of a reader from the list.
-  assert.deepEqual([ledBackTo(later, 'hold-some'), roadStart(later, 'hold-some'), cameFromChapter(later, 'hold-some')], [null, 'hold-some', false]);
+  assert.deepEqual([ledBackTo(later, 'hold-some'), roadStart(later, 'hold-some'), cameFromSite(later, 'hold-some')], [null, 'hold-some', false]);
   assert.equal(chapterLink(SITE, 'hold-some', 'en', later), `${SITE}/journey/what-bitcoin-actually-is#do-hold-some`);
   assert.equal(chapterLink(SITE, 'hold-some', 'en', earlier), `${SITE}/journey/be-your-own-bank#do-the-seed`, 'where it led before the press');
   // The same press again changes nothing.
@@ -1437,7 +1597,7 @@ test('the step a reader came for is written by the press of a need\'s link, and 
   three = applyChange(three, open('pass-it-on', NOW + 1));
   three = applyChange(three, detour('hold-some', 'pass-it-on'));
   for (const part of [1, 2, 3]) three = applyChange(three, tick('no-balances', part, NOW + 2));
-  assert.deepEqual([three.steps['pass-it-on']?.cameFor, three.steps['hold-some']?.cameFor, cameFromChapter(three, 'pass-it-on')], [undefined, 'pass-it-on', false]);
+  assert.deepEqual([three.steps['pass-it-on']?.cameFor, three.steps['hold-some']?.cameFor, cameFromSite(three, 'pass-it-on')], [undefined, 'pass-it-on', false]);
   assert.deepEqual(applyChange(three, detour('hold-some', 'pass-it-on')), three);
   // Through the one write: the stored text, without the field.
   const gaveUp = new MemoryStorage();
@@ -1605,11 +1765,11 @@ test('the start of a step\'s road: the step itself when no need sent the reader 
     for (const progress of [emptyProgress(), alone(id, { started: true }), alone(id, { started: true, doneAt: NOW })]) {
       assert.equal(roadStart(progress, id), id);
       assert.equal(ledBackTo(progress, id), null);
-      assert.deepEqual([cameByCard(progress, id), cameFromChapter(progress, id)], [false, false]);
+      assert.deepEqual([cameByCard(progress, id), cameFromSite(progress, id)], [false, false]);
     }
     // By its card: from a chapter, with no step to lead back to.
     const byCard = alone(id, { started: true, from: CHAPTER_PAGES[id][0] });
-    assert.deepEqual([cameByCard(byCard, id), cameFromChapter(byCard, id), ledBackTo(byCard, id), roadStart(byCard, id)], [true, true, null, id]);
+    assert.deepEqual([cameByCard(byCard, id), cameFromSite(byCard, id), ledBackTo(byCard, id), roadStart(byCard, id)], [true, true, null, id]);
     // A way back that is none is no card.
     assert.equal(cameByCard(alone(id, { started: true, from: '/newsletter' }), id), false);
   }
@@ -1619,11 +1779,11 @@ test('the start of a step\'s road: the step itself when no need sent the reader 
     const progress = note({ [to]: started(0, { cameFor }), [cameFor]: started(0, { from: CHAPTER_PAGES[cameFor][0] }) }, to);
     assert.equal(ledBackTo(progress, to), cameFor);
     assert.equal(roadStart(progress, to), cameFor);
-    assert.deepEqual([cameByCard(progress, to), cameFromChapter(progress, to)], [false, true], `${to}: by a need, not by its card`);
+    assert.deepEqual([cameByCard(progress, to), cameFromSite(progress, to)], [false, true], `${to}: by a need, not by its card`);
     assert.equal(roadStart(progress, cameFor), cameFor);
     // With a way back of its own beside the memory: by card too, and still led back.
     const both = note({ [to]: started(0, { from: CHAPTER_PAGES[to][1], cameFor }), [cameFor]: started(0, { from: CHAPTER_PAGES[cameFor][0] }) }, to);
-    assert.deepEqual([cameByCard(both, to), cameFromChapter(both, to), ledBackTo(both, to), roadStart(both, to)], [true, true, cameFor, cameFor]);
+    assert.deepEqual([cameByCard(both, to), cameFromSite(both, to), ledBackTo(both, to), roadStart(both, to)], [true, true, cameFor, cameFor]);
   }
 
   // A road of three: the step whose card the reader pressed, from each step on it.
@@ -1638,7 +1798,7 @@ test('the start of a step\'s road: the step itself when no need sent the reader 
   // A memory that names a done step is not followed. A note read from storage never holds one; a note handed
   // in from anywhere else is held to the same rule when a link or a button is built from it.
   const over: Progress = { v: 1, following: null, steps: { 'hold-some': { started: true, cameFor: 'pass-it-on' }, 'pass-it-on': { started: true, doneAt: NOW, from: '/journey/how-bitcoin-works' } } };
-  assert.deepEqual([ledBackTo(over, 'hold-some'), roadStart(over, 'hold-some'), cameFromChapter(over, 'hold-some')], [null, 'hold-some', false]);
+  assert.deepEqual([ledBackTo(over, 'hold-some'), roadStart(over, 'hold-some'), cameFromSite(over, 'hold-some')], [null, 'hold-some', false]);
   // The middle of a road done by another way: the road starts one step short of it.
   const short: Progress = { v: 1, following: null, steps: { ...three.steps, 'no-balances': { started: true, doneAt: NOW, from: '/journey/how-bitcoin-works' } } };
   assert.deepEqual([roadStart(short, 'hold-some'), roadStart(short, 'pass-it-on')], ['pass-it-on', 'pass-it-on']);
@@ -1903,6 +2063,305 @@ test('the two limits of an ending: at most six steps, and at most 200 characters
   assert.equal('#done='.length + 6 * widest + 5, 107);
 });
 
+// -- the way back to a rabbit hole ---------------------------------------------------------------
+
+/** Ticks every part of a step, one write for each, as the app does: the last of them finishes it. */
+function finishStep(progress: Progress, id: StepId, at: number): Progress {
+  let next = progress;
+  for (let part = 1; part <= partCount(id); part++) next = applyChange(next, tick(id, part, at, sendPart(id) === part ? { tx: TX, sentAt: at } : {}));
+  assert.equal(next.steps[id]?.doneAt, at, `${id} is done`);
+  return next;
+}
+
+/** Opens a step's screen with this query string, as the runner does. */
+const arriveAt = (progress: Progress, id: StepId, search: string, at = NOW): Progress => applyChange(progress, open(id, at, fromOfSearch(id, search)));
+
+/** The key of the rabbit hole a road began at, or null. */
+const holeOf = (progress: Progress, id: StepId): string | null => roadRabbitHole(progress, id)?.key ?? null;
+
+test('a reader who pressed a card in a rabbit hole is led back to that rabbit hole: to the card until the step is done, and then with the step marked', () => {
+  // "Hold some", from the rabbit hole with the key bitcoin-faucet-2010: its English page and its Spanish one.
+  for (const page of ['/rabbit-hole/bitcoin-faucet-2010', '/es/a-fondo/faucet-de-bitcoin-2010']) {
+    let progress = arriveAt(emptyProgress(), 'hold-some', `?from=${page}`);
+    assert.deepEqual(progress.steps['hold-some'], { started: true, from: page });
+    assert.deepEqual([cameByCard(progress, 'hold-some'), cameFromSite(progress, 'hold-some'), roadStart(progress, 'hold-some'), holeOf(progress, 'hold-some')], [true, true, 'hold-some', 'bitcoin-faucet-2010']);
+    // The page the reader came from, whatever language the wallet is read in: the link leads to that very page.
+    for (const lang of LANGS) assert.equal(chapterLink(SITE, 'hold-some', lang, progress), `${SITE}${page}#do-hold-some`, `${page}, ${lang}`);
+    progress = finishStep(progress, 'hold-some', NOW + 1);
+    for (const lang of LANGS) assert.equal(chapterLink(SITE, 'hold-some', lang, progress), `${SITE}${page}#done=hold-some`, `${page}, ${lang}`);
+    assert.equal(holeOf(progress, 'hold-some'), 'bitcoin-faucet-2010', 'a done step still says where its reader came from');
+  }
+
+  // "There are no balances", from utxos, in both of its languages; "The waiting room", from mempool, which has one.
+  for (const [id, page] of [
+    ['no-balances', '/rabbit-hole/utxos'],
+    ['no-balances', '/es/a-fondo/utxos'],
+    ['waiting-room', '/rabbit-hole/mempool'],
+  ] as const) {
+    let progress = arriveAt(emptyProgress(), id, `?from=${encodeURIComponent(page)}`);
+    for (const lang of LANGS) assert.equal(chapterLink(SITE, id, lang, progress), `${SITE}${page}#do-${id}`, `${id}, ${lang}`);
+    // "Pass it on" done on an earlier day, from the wallet's own list. It is a step of the same chapter, and has
+    // no card on this page: so it is not named there.
+    progress = finishStep(applyChange(progress, open('pass-it-on', NOW + 1)), 'pass-it-on', NOW + 2);
+    progress = finishStep(progress, id, NOW + 3);
+    for (const lang of LANGS) assert.equal(chapterLink(SITE, id, lang, progress), `${SITE}${page}#done=${id}`, `${id}, ${lang}`);
+    assert.deepEqual(doneWith(progress, id, roadRabbitHole(progress, id)), [id]);
+    // "Pass it on" itself, which no card led to, goes back to its chapter, and names the done steps of the chapter there.
+    assert.equal(holeOf(progress, 'pass-it-on'), null);
+    assert.equal(chapterLink(SITE, 'pass-it-on', 'en', progress), `${SITE}/journey/how-bitcoin-works#done=pass-it-on,${id}`);
+  }
+
+  // The one page with two cards: "The seed" and "Prove the backup" on seed-backup-strategies.
+  const KEYS_HOLE = '/rabbit-hole/seed-backup-strategies';
+  let drill = arriveAt(emptyProgress(), 'prove-the-backup', `?from=${KEYS_HOLE}`);
+  assert.equal(chapterLink(SITE, 'prove-the-backup', 'en', drill), `${SITE}${KEYS_HOLE}#do-prove-the-backup`);
+  // Done, with "The seed" not done: the drill alone.
+  const alone2 = finishStep(drill, 'prove-the-backup', NOW + 1);
+  assert.equal(chapterLink(SITE, 'prove-the-backup', 'en', alone2), `${SITE}${KEYS_HOLE}#done=prove-the-backup`);
+  // Done, with "The seed" done earlier (from the list, or from its own card there): both are named, the one being left first.
+  drill = finishStep(applyChange(drill, open('the-seed', NOW + 1)), 'the-seed', NOW + 2);
+  drill = finishStep(drill, 'prove-the-backup', NOW + 3);
+  for (const lang of LANGS) assert.equal(chapterLink(SITE, 'prove-the-backup', lang, drill), `${SITE}${KEYS_HOLE}#done=prove-the-backup,the-seed`, lang);
+  // And "The seed", pressed on that page afterwards, names the drill after itself.
+  const seed = arriveAt(drill, 'the-seed', `?from=${KEYS_HOLE}`, NOW + 4);
+  assert.equal(chapterLink(SITE, 'the-seed', 'es', seed), `${SITE}${KEYS_HOLE}#done=the-seed,prove-the-backup`);
+  // A step of another chapter that is done is never named, on a rabbit hole as on a chapter.
+  const withHold = finishStep(applyChange(seed, open('hold-some', NOW + 5)), 'hold-some', NOW + 6);
+  assert.equal(chapterLink(SITE, 'the-seed', 'en', withHold), `${SITE}${KEYS_HOLE}#done=the-seed,prove-the-backup`);
+
+  // A reader who opens the step from the wallet's own list, with nothing noted, still goes to the chapter.
+  let listed = finishStep(applyChange(emptyProgress(), open('hold-some')), 'hold-some', NOW + 1);
+  assert.deepEqual([cameByCard(listed, 'hold-some'), holeOf(listed, 'hold-some')], [false, null]);
+  assert.equal(chapterLink(SITE, 'hold-some', 'en', listed), `${SITE}/journey/what-bitcoin-actually-is#done=hold-some`);
+  assert.equal(chapterLink(SITE, 'hold-some', 'es', listed), `${SITE}/es/recorrido/que-es-bitcoin-en-realidad#done=hold-some`);
+  // The note keeps the latest way back. Pressed in the rabbit hole once, and later in the bitcoin chapter: the chapter.
+  listed = arriveAt(emptyProgress(), 'hold-some', '?from=/rabbit-hole/bitcoin-faucet-2010');
+  listed = arriveAt(listed, 'hold-some', '?from=/journey/what-bitcoin-actually-is', NOW + 1);
+  assert.equal(listed.steps['hold-some']?.from, '/journey/what-bitcoin-actually-is');
+  assert.deepEqual([holeOf(listed, 'hold-some'), chapterLink(SITE, 'hold-some', 'es', listed)], [null, `${SITE}/journey/what-bitcoin-actually-is#do-hold-some`]);
+  // And the other way round: the rabbit hole is the later one.
+  listed = arriveAt(listed, 'hold-some', '?from=/es/a-fondo/faucet-de-bitcoin-2010', NOW + 2);
+  assert.deepEqual([holeOf(listed, 'hold-some'), chapterLink(SITE, 'hold-some', 'en', listed)], ['bitcoin-faucet-2010', `${SITE}/es/a-fondo/faucet-de-bitcoin-2010#do-hold-some`]);
+  // An opening from the list afterwards leaves the way back alone, as it does a chapter's.
+  listed = arriveAt(listed, 'hold-some', '', NOW + 3);
+  assert.equal(listed.steps['hold-some']?.from, '/es/a-fondo/faucet-de-bitcoin-2010');
+
+  // A page that is listed for another step is no way back: nothing of it is kept, and the link is the chapter.
+  for (const search of ['?from=/rabbit-hole/utxos', '?from=/rabbit-hole/mempool', '?from=/rabbit-hole/seed-backup-strategies', '?from=/es/a-fondo/utxos', '?from=/rabbit-hole/coin-selection']) {
+    const refused = arriveAt(emptyProgress(), 'hold-some', search);
+    assert.deepEqual(refused.steps['hold-some'], { started: true }, search);
+    assert.deepEqual([cameByCard(refused, 'hold-some'), holeOf(refused, 'hold-some')], [false, null], search);
+    assert.equal(chapterLink(SITE, 'hold-some', 'en', refused), `${SITE}/journey/what-bitcoin-actually-is#do-hold-some`, search);
+    // And it does not take the place of a way back the note already has.
+    assert.equal(arriveAt(listed, 'hold-some', search, NOW + 4).steps['hold-some']?.from, '/es/a-fondo/faucet-de-bitcoin-2010', search);
+  }
+  // The same rule when the link is built: a note that names a rabbit hole of another step (written by hand)
+  // does not get to choose the address.
+  for (const id of STEPS) {
+    for (const page of ALL_HOLE_PAGES) {
+      if (HOLE_PAGES[id].includes(page)) continue;
+      const planted: Progress = { v: 1, following: null, steps: { [id]: { started: true, doneAt: NOW, from: page } } };
+      assert.equal(chapterLink(SITE, id, 'en', planted), `${SITE}${CHAPTER_PAGES[id][0]}#done=${id}`, `${id}: ${page}`);
+      assert.equal(roadRabbitHole(planted, id), null, `${id}: ${page}`);
+      assert.equal(parseProgress(JSON.stringify(planted)).progress.steps[id]?.from, undefined, `${id}: ${page}`);
+    }
+  }
+});
+
+test('a detour that began at a rabbit hole: the link leads to the rabbit hole on every step of the road, and marks a step only where that page holds its card', () => {
+  // 1. "There are no balances" pressed on utxos by a reader whose wallet has sent nothing: the step sends them
+  //    to "Pass it on", which has no card on that page.
+  for (const page of ['/rabbit-hole/utxos', '/es/a-fondo/utxos']) {
+    let road = arriveAt(emptyProgress(), 'no-balances', `?from=${page}`);
+    road = applyChange(road, detour('pass-it-on', 'no-balances'));
+    assert.deepEqual(road.steps['pass-it-on'], { cameFor: 'no-balances' }, 'the press is remembered: the reader came from the main site');
+    road = applyChange(road, open('pass-it-on', NOW + 1));
+    const card = `${SITE}${page}#do-no-balances`;
+    // On both steps, in either language of the wallet: the rabbit hole, at the card the reader pressed.
+    for (const lang of LANGS) {
+      for (const id of ['pass-it-on', 'no-balances'] as const) assert.equal(chapterLink(SITE, id, lang, road), card, `${id}, ${lang}`);
+    }
+    assert.deepEqual([cameByCard(road, 'pass-it-on'), cameFromSite(road, 'pass-it-on'), roadStart(road, 'pass-it-on'), holeOf(road, 'pass-it-on')], [false, true, 'no-balances', 'utxos']);
+    // "Pass it on" done. Under the old rule, "a step of the chapter the link leads to", the ending would name
+    // it: both steps are the payment chapter's. The page holds no card for it, so the ending stays the card.
+    road = finishStep(road, 'pass-it-on', NOW + 2);
+    assert.equal(ledBackTo(road, 'pass-it-on'), 'no-balances');
+    for (const lang of LANGS) assert.equal(chapterLink(SITE, 'pass-it-on', lang, road), card, lang);
+    assert.equal(holeOf(road, 'pass-it-on'), 'utxos', 'still on the road from the rabbit hole');
+    // Back on "There are no balances", done: marked there, and "Pass it on" is not named.
+    road = finishStep(applyChange(road, open('no-balances', NOW + 3)), 'no-balances', NOW + 4);
+    for (const lang of LANGS) assert.equal(chapterLink(SITE, 'no-balances', lang, road), `${SITE}${page}#done=no-balances`, lang);
+    // The detour is over: "Pass it on" is a done step like any other, with its own chapter and its own ending.
+    assert.deepEqual([road.steps['pass-it-on']?.cameFor, ledBackTo(road, 'pass-it-on'), holeOf(road, 'pass-it-on')], [undefined, null, null]);
+    assert.equal(chapterLink(SITE, 'pass-it-on', 'en', road), `${SITE}/journey/how-bitcoin-works#done=pass-it-on,no-balances`);
+  }
+
+  // 2. "Prove the backup" pressed on seed-backup-strategies by a reader with no paper copy: the step sends
+  //    them to "The seed", and that page does hold the card of "The seed".
+  const page = '/rabbit-hole/seed-backup-strategies';
+  let road = arriveAt(emptyProgress(), 'prove-the-backup', `?from=${page}`);
+  road = applyChange(road, detour('the-seed', 'prove-the-backup'));
+  road = applyChange(road, open('the-seed', NOW + 1));
+  assert.deepEqual(road.steps['the-seed'], { started: true, cameFor: 'prove-the-backup' });
+  for (const id of ['the-seed', 'prove-the-backup'] as const) assert.equal(chapterLink(SITE, id, 'en', road), `${SITE}${page}#do-prove-the-backup`, id);
+  assert.deepEqual([holeOf(road, 'the-seed'), holeOf(road, 'prove-the-backup')], ['seed-backup-strategies', 'seed-backup-strategies']);
+  road = finishStep(road, 'the-seed', NOW + 2);
+  // "The seed" done: the page has a card for it, so it is marked there, and the drill, not done, is not named.
+  for (const lang of LANGS) assert.equal(chapterLink(SITE, 'the-seed', lang, road), `${SITE}${page}#done=the-seed`, lang);
+  assert.equal(chapterLink(SITE, 'prove-the-backup', 'en', road), `${SITE}${page}#do-prove-the-backup`);
+  road = finishStep(applyChange(road, open('prove-the-backup', NOW + 3)), 'prove-the-backup', NOW + 4);
+  assert.equal(chapterLink(SITE, 'prove-the-backup', 'en', road), `${SITE}${page}#done=prove-the-backup,the-seed`);
+  // The detour is over: "The seed", which no card led to, is led back to its chapter, in the wallet's language.
+  assert.equal(holeOf(road, 'the-seed'), null);
+  assert.equal(chapterLink(SITE, 'the-seed', 'es', road), `${SITE}/es/recorrido/se-tu-propio-banco#done=the-seed,prove-the-backup`);
+
+  // 3. A step in a detour that has a way back of its own from an earlier day: the detour is the later road,
+  //    whichever of the two began at a rabbit hole.
+  const mixed: Progress = { v: 1, following: null, steps: { 'the-seed': { started: true, from: '/journey/be-your-own-bank', cameFor: 'prove-the-backup' }, 'prove-the-backup': { started: true, from: page } } };
+  assert.deepEqual([holeOf(mixed, 'the-seed'), chapterLink(SITE, 'the-seed', 'en', mixed)], ['seed-backup-strategies', `${SITE}${page}#do-prove-the-backup`]);
+  const other: Progress = { v: 1, following: null, steps: { 'the-seed': { started: true, from: page, cameFor: 'prove-the-backup' }, 'prove-the-backup': { started: true, from: '/journey/be-your-own-bank' } } };
+  assert.deepEqual([holeOf(other, 'the-seed'), chapterLink(SITE, 'the-seed', 'en', other)], [null, `${SITE}/journey/be-your-own-bank#do-prove-the-backup`]);
+
+  // 4. A note as an earlier version wrote it, with a road that begins at a rabbit hole planted in it: "Hold
+  //    some" for a reader of "The waiting room". The page holds no card for "Hold some": never marked there.
+  const earlier: Progress = { v: 1, following: null, steps: { 'hold-some': { started: true, doneAt: NOW, cameFor: 'waiting-room' }, 'waiting-room': { started: true, from: '/rabbit-hole/mempool' } } };
+  assert.equal(chapterLink(SITE, 'hold-some', 'en', earlier), `${SITE}/rabbit-hole/mempool#do-waiting-room`);
+  assert.equal(holeOf(earlier, 'hold-some'), 'mempool');
+});
+
+test('every link back there can be, with rabbit holes among the ways back: one of 62 addresses, whose page holds the card of the step it names', () => {
+  const every = new Set([...EVERY_LINK, ...EVERY_HOLE_LINK]);
+  assert.equal(every.size, 62);
+
+  // What a link must be, whatever note it was built from.
+  const held = (link: string, id: StepId, lang: string, progress: Progress): void => {
+    const where = `${link} for ${id} (${lang}) in ${JSON.stringify(progress.steps)}`;
+    assert.ok(every.has(link), where);
+    const start = roadStart(progress, id);
+    const path = link.slice(SITE.length, link.indexOf('#'));
+    const hash = link.slice(link.indexOf('#'));
+    // The page is a way back of the step the road began at, and it is a rabbit hole exactly when roadRabbitHole() says so.
+    assert.ok(WAYS[start].includes(path), `${where}: not a page that holds the card of ${start}`);
+    const hole = roadRabbitHole(progress, id);
+    assert.equal(hole !== null, ALL_HOLE_PAGES.includes(path), where);
+    if (hole !== null) assert.ok(Object.values(hole.path).includes(path) && hole.steps.includes(start), where);
+    // The steps that have a card on that page: the steps of its chapter, or the ones the table lists for the rabbit hole.
+    const onPage = (each: StepId): boolean => (hole === null ? STEP_DEFS[each].chapter.key === STEP_DEFS[start].chapter.key : hole.steps.includes(each));
+    if (hash.startsWith('#done=')) {
+      const ids = hash.slice('#done='.length).split(',') as StepId[];
+      assert.equal(ids[0], id, where);
+      assert.match(hash, MAIN_SITE_DONE, where);
+      assert.equal(new Set(ids).size, ids.length, where);
+      for (const each of ids) assert.ok(progress.steps[each]?.doneAt !== undefined && onPage(each), `${where}: ${each}`);
+      // Every done step with a card on the page is named.
+      assert.deepEqual(ids.slice(1), STEPS.filter((each) => each !== id && onPage(each) && progress.steps[each]?.doneAt !== undefined), where);
+    } else {
+      assert.equal(hash, `#do-${start}`, where);
+      // A plain ending for a done step only where the page it leads to holds no card for that step.
+      if (progress.steps[id]?.doneAt !== undefined) assert.equal(onPage(id), false, where);
+    }
+  };
+
+  // Each of the 64 sets of done steps, each step, both languages, and every way back there is for the step.
+  const met = new Set<string>();
+  for (let bits = 0; bits < 1 << STEPS.length; bits++) {
+    for (const id of STEPS) {
+      for (const from of [undefined, ...ALL_WAYS]) {
+        const steps: Progress['steps'] = {};
+        for (const [at, other] of STEPS.entries()) {
+          if ((bits >> at) & 1) steps[other] = { started: true, doneAt: NOW };
+          else if (other === id) steps[other] = { started: true };
+        }
+        if (from !== undefined) steps[id] = { ...steps[id], from };
+        for (const lang of LANGS) {
+          const progress: Progress = { v: 1, following: null, steps };
+          const link = chapterLink(SITE, id, lang, progress) ?? '';
+          held(link, id, lang, progress);
+          met.add(link);
+        }
+      }
+    }
+  }
+  // Every one of the 62 is met on this walk already: none of them needs a detour to come about.
+  assert.deepEqual([...met].sort(), [...every].sort());
+
+  // Over notes of every kind, also ones that no page writes (a small generator with a fixed start, so that a
+  // failure can be found again): ways back of every sort, and steps that name each other.
+  let seed = 62;
+  const next = (below: number): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) % below;
+  };
+  const walked = new Set<string>();
+  for (let round = 0; round < 4000; round++) {
+    const steps: Record<string, Record<string, unknown>> = {};
+    for (const id of STEPS) {
+      const kind = next(4);
+      if (kind === 0) continue;
+      const step: Record<string, unknown> = kind === 1 ? {} : { started: true };
+      if (kind === 3) step.doneAt = NOW;
+      const from = next(5);
+      // One of the step's own ways back, any page of the twelve, or text that is no page at all.
+      if (from === 1 || from === 2) step.from = WAYS[id][next(WAYS[id].length)];
+      if (from === 3) step.from = ALL_WAYS[next(ALL_WAYS.length)];
+      if (from === 4) step.from = ['/newsletter', '//evil.example', '/rabbit-hole/utxos/', '/es/a-fondo/mempool'][next(4)];
+      const names = next(8);
+      if (names < STEPS.length) step.cameFor = STEPS[names];
+      if (names === 6) step.cameFor = 'first-payment';
+      if (Object.keys(step).length > 0) steps[id] = step;
+    }
+    // Once as it was made (a note handed in from anywhere), and once as a read would hand it on.
+    const made = { v: 1, following: null, steps } as unknown as Progress;
+    for (const progress of [made, parseProgress(JSON.stringify(made)).progress]) {
+      for (const id of STEPS) {
+        for (const lang of LANGS) {
+          const link = chapterLink(SITE, id, lang, progress) ?? '';
+          held(link, id, lang, progress);
+          walked.add(link);
+        }
+      }
+    }
+  }
+  // And the walk met every one of the 62 on its way.
+  assert.deepEqual([...walked].sort(), [...every].sort());
+  // Nothing but the site, a listed page and the ending is in any of them.
+  for (const link of every) {
+    const address = new URL(link);
+    assert.deepEqual([address.origin, address.search, address.username, address.port], [SITE, '', '', ''], link);
+    assert.ok(ALL_WAYS.includes(address.pathname), link);
+    assert.match(address.hash, /^#do-[a-z-]+$|^#done=[a-z-]+(,[a-z-]+){0,2}$/, link);
+  }
+});
+
+test('the steps a done ending names on a rabbit hole: this step first, then the other done steps that the table lists for that page, and nothing else', () => {
+  const all: Progress = { v: 1, following: null, steps: Object.fromEntries(STEPS.map((id) => [id, { started: true, doneAt: NOW }])) };
+  for (const hole of RABBIT_HOLES) {
+    for (const id of STEPS) {
+      const named = doneWith(all, id, hole);
+      // This step first, always: it is the step being left.
+      assert.equal(named[0], id, `${hole.key}, ${id}`);
+      // Then the steps with a card on the page, in the contract's order, and no other step: not one of the
+      // same chapter, and not one of another.
+      assert.deepEqual(named.slice(1), STEPS.filter((other) => other !== id && hole.steps.includes(other)), `${hole.key}, ${id}`);
+      assert.ok(named.length <= DONE_MOST && `#done=${named.join(',')}`.length <= DONE_LONGEST);
+    }
+    // Only done steps are named.
+    for (const id of hole.steps) {
+      const alone1: Progress = { v: 1, following: null, steps: { [id]: { started: true, doneAt: NOW } } };
+      assert.deepEqual(doneWith(alone1, id, hole), [id], `${hole.key}, ${id}`);
+    }
+  }
+  // Without a rabbit hole, and with null for one, it is the chapter's rule, as it always was.
+  for (const id of STEPS) {
+    assert.deepEqual(doneWith(all, id), doneWith(all, id, null), id);
+    assert.deepEqual(doneWith(all, id), [id, ...STEPS.filter((other) => other !== id && STEP_DEFS[other].chapter.key === STEP_DEFS[id].chapter.key)], id);
+  }
+  // The longest ending a rabbit hole can get today names two steps.
+  assert.equal(Math.max(...EVERY_HOLE_LINK.map((link) => link.slice(link.indexOf('#')).split(',').length)), 2);
+});
+
 // -- the result of a payment ---------------------------------------------------------------------
 
 test('the step that a payment\'s result leads back to: the followed step, once its payment part is ticked', () => {
@@ -2080,7 +2539,7 @@ test('a note the earlier version wrote for "Hold some" is read without loss: a f
   const detoured = plant(sent);
   const led = readProgress(detoured as Storage).progress;
   assert.equal(JSON.stringify(led), sent);
-  assert.deepEqual([ledBackTo(led, 'hold-some'), roadStart(led, 'hold-some'), cameFromChapter(led, 'hold-some')], ['pass-it-on', 'pass-it-on', true]);
+  assert.deepEqual([ledBackTo(led, 'hold-some'), roadStart(led, 'hold-some'), cameFromSite(led, 'hold-some')], ['pass-it-on', 'pass-it-on', true]);
   const after = write(detoured, tick('hold-some', 3, NOW));
   assert.deepEqual(after.steps['hold-some'], { started: true, doneAt: NOW, cameFor: 'pass-it-on', parts: ticks(1, 2, 3) });
   assert.equal(ledBackTo(after, 'hold-some'), 'pass-it-on');

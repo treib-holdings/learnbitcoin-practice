@@ -10,7 +10,21 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Handler } from '@learnbitcoin/practice-worker';
-import { PAGE_CSP, WORKER_HEADERS, expectedHeaders, liveCheck, maxAgeOf, readExpectations, repositoryExpectations, type Check, type Expectations } from '../../tools/live-check/live-check.ts';
+import { PAGES_FILE, pagesFileText, pagesList } from '../../app/build/do-it-pages.ts';
+import { validFrom } from '../../app/src/lib/doit/progress.ts';
+import {
+  PAGE_CSP,
+  WAYS_BACK,
+  WORKER_HEADERS,
+  expectedHeaders,
+  liveCheck,
+  maxAgeOf,
+  readExpectations,
+  repositoryExpectations,
+  waysBackProblem,
+  type Check,
+  type Expectations,
+} from '../../tools/live-check/live-check.ts';
 import { applyHeaderRules, parseHeadersFile } from '../src/serve.ts';
 import { startStack, type Stack } from '../src/stack.ts';
 import { APP_HEADERS, PAGE, scratchSite } from './scratch-site.ts';
@@ -26,6 +40,8 @@ const ABOUT = readFileSync(new URL('../../app/src/strings/about.ts', import.meta
 const MARK = String.fromCharCode(0xfeff);
 /** /about.txt as the build ships it: the mark, then the table. */
 const SHIPPED = `${MARK}${ABOUT}`;
+/** /do-it-pages.json as the build ships it: the list of ways back, made from the app's own table. */
+const LIST = pagesFileText();
 const EXPECT = repositoryExpectations();
 
 /** The pages the check asks for, in the order it asks: a path of two parts, a path of one, the home page. */
@@ -70,8 +86,14 @@ const ABOUT_MARK = `${ABOUT_FILE}: starts with a byte order mark`;
 const ABOUT_TEXT = `${ABOUT_FILE}: the text of app/src/strings/about.ts`;
 const ABOUT_UNLISTED = `${ABOUT_FILE} (must not be listed): x-robots-tag`;
 
-/** The name of one header's check on every page, and on the text file after them. */
-const onFiles = (name: string) => [...onPages(name), `${ABOUT_FILE}: ${name}`];
+/** The list of ways back. It is a file of the app as well, at a path of one part. */
+const LIST_FILE = 'GET /do-it-pages.json';
+const LIST_TYPE = `${LIST_FILE}: 200, as application/json`;
+const LIST_SAYS = `${LIST_FILE}: the list of ways back, as written in this script`;
+const LIST_UNLISTED = `${LIST_FILE} (must not be listed): x-robots-tag`;
+
+/** The name of one header's check on every page, and on the two files after them. */
+const onFiles = (name: string) => [...onPages(name), `${ABOUT_FILE}: ${name}`, `${LIST_FILE}: ${name}`];
 
 /** The names of the checks that the script states outright, whatever the file it reads says. */
 const mustNotBeListed = (path: string) => `GET ${path} (must not be listed): x-robots-tag`;
@@ -89,12 +111,12 @@ after(async () => {
 });
 
 /**
- * A site that holds what the build ships (the app's headers, robots.txt and the About page's text file with its
- * byte order mark in front, and a page), with the Worker's handler behind it. A file given as null is one the
- * site does not have.
+ * A site that holds what the build ships (the app's headers, robots.txt, the About page's text file with its
+ * byte order mark in front, the list of ways back, and a page), with the Worker's handler behind it. A file
+ * given as null is one the site does not have.
  */
 const site = (files: Record<string, string | null> = {}, handler: Handler = stack.handler) => {
-  const held = Object.entries({ 'robots.txt': ROBOTS, 'about.txt': SHIPPED, ...files }).filter((file): file is [string, string] => file[1] !== null);
+  const held = Object.entries({ 'robots.txt': ROBOTS, 'about.txt': SHIPPED, [PAGES_FILE]: LIST, ...files }).filter((file): file is [string, string] => file[1] !== null);
   return scratchSite(Object.fromEntries(held), handler);
 };
 
@@ -325,6 +347,12 @@ test('it passes on the local server', async () => {
     'GET /about.txt: strict-transport-security',
     'GET /about.txt: x-robots-tag',
     ABOUT_UNLISTED,
+    // The list of ways back: there, as JSON, the list this script writes out, and never listed.
+    LIST_TYPE,
+    LIST_SAYS,
+    'GET /do-it-pages.json: content-security-policy',
+    'GET /do-it-pages.json: x-robots-tag',
+    LIST_UNLISTED,
     'GET /api/no-such-path: 404 {"error":"not_found"}',
     'GET /p/no-such-path: 404 {"error":"not_found"}',
     'GET /api/config: cache-control',
@@ -410,6 +438,13 @@ const noting = (inner: Handler): { handler: Handler; paths: string[] } => {
   };
 };
 
+/** The list of ways back with one thing changed in its steps, written as the build writes the list. */
+function listWith(change: (steps: Record<string, string[]>) => unknown): string {
+  const list = JSON.parse(LIST) as { version: number; steps: Record<string, string[]> };
+  change(list.steps);
+  return `${JSON.stringify(list, null, 2)}\n`;
+}
+
 test('every expectation, broken one at a time, fails its own check', async () => {
   /** The same mistake in both places: in the copy that is served, and in the file the check reads what to expect from. */
   const inBoth = (headers: string) => ({ files: { _headers: headers }, expect: readExpectations(headers, ROBOTS, ABOUT) });
@@ -442,6 +477,7 @@ test('every expectation, broken one at a time, fails its own check', async () =>
       fails: [
         ...PAGES.flatMap((path) => [`GET ${path}: content-security-policy`, `GET ${path} (the policy, as written in this script): content-security-policy`]),
         `${ABOUT_FILE}: content-security-policy`,
+        `${LIST_FILE}: content-security-policy`,
       ],
     },
     {
@@ -456,27 +492,30 @@ test('every expectation, broken one at a time, fails its own check', async () =>
           ...(path === '/' ? [] : [mustNotBeListed(path)]),
           floor(path),
         ]),
-        // The text file is there and is the right text, and comes as bare as the pages.
+        // The text file is there and is the right text, and comes as bare as the pages. So does the list of ways back.
         ...POLICY_NAMES.map((name) => `${ABOUT_FILE}: ${name}`),
         `${ABOUT_FILE}: x-robots-tag`,
         ABOUT_UNLISTED,
+        ...POLICY_NAMES.map((name) => `${LIST_FILE}: ${name}`),
+        `${LIST_FILE}: x-robots-tag`,
+        LIST_UNLISTED,
       ],
     },
     // -- the one header that may say more: it still has to be there, readable, and no shorter --
     {
       what: 'the pages come without Strict-Transport-Security',
       files: { _headers: headersWith('  Strict-Transport-Security: max-age=31536000\n', '') },
-      fails: [...bothOnPages, `${ABOUT_FILE}: strict-transport-security`],
+      fails: [...bothOnPages, `${ABOUT_FILE}: strict-transport-security`, `${LIST_FILE}: strict-transport-security`],
     },
     {
       what: 'the pages\' Strict-Transport-Security is one second shorter',
       files: { _headers: headersWith('max-age=31536000', 'max-age=31535999; includeSubDomains; preload') },
-      fails: [...bothOnPages, `${ABOUT_FILE}: strict-transport-security`],
+      fails: [...bothOnPages, `${ABOUT_FILE}: strict-transport-security`, `${LIST_FILE}: strict-transport-security`],
     },
     {
       what: 'the pages\' Strict-Transport-Security cannot be read',
       files: { _headers: headersWith('max-age=31536000', 'max-age=forever; includeSubDomains; preload') },
-      fails: [...bothOnPages, `${ABOUT_FILE}: strict-transport-security`],
+      fails: [...bothOnPages, `${ABOUT_FILE}: strict-transport-security`, `${LIST_FILE}: strict-transport-security`],
     },
     // A max-age made shorter in the file itself: served and read alike, so the site agrees with the file.
     // Only the floor in the script says no.
@@ -513,13 +552,13 @@ test('every expectation, broken one at a time, fails its own check', async () =>
     {
       what: 'no page is marked noindex',
       files: { _headers: headersWith('\n/:part\n  X-Robots-Tag: noindex\n\n/:part/*\n  X-Robots-Tag: noindex\n', '') },
-      fails: ['GET /wallet/receive: x-robots-tag', mustNotBeListed('/wallet/receive'), 'GET /about: x-robots-tag', mustNotBeListed('/about'), `${ABOUT_FILE}: x-robots-tag`, ABOUT_UNLISTED],
+      fails: ['GET /wallet/receive: x-robots-tag', mustNotBeListed('/wallet/receive'), 'GET /about: x-robots-tag', mustNotBeListed('/about'), `${ABOUT_FILE}: x-robots-tag`, ABOUT_UNLISTED, `${LIST_FILE}: x-robots-tag`, LIST_UNLISTED],
     },
     {
-      // The text file is a path of one part too: the block that marks /about marks it.
+      // The text file is a path of one part too, and so is the list of ways back: the block that marks /about marks them.
       what: 'a path of one part is not marked noindex',
       files: { _headers: headersWith('\n/:part\n  X-Robots-Tag: noindex\n', '') },
-      fails: ['GET /about: x-robots-tag', mustNotBeListed('/about'), `${ABOUT_FILE}: x-robots-tag`, ABOUT_UNLISTED],
+      fails: ['GET /about: x-robots-tag', mustNotBeListed('/about'), `${ABOUT_FILE}: x-robots-tag`, ABOUT_UNLISTED, `${LIST_FILE}: x-robots-tag`, LIST_UNLISTED],
     },
     {
       what: 'a path of more than one part is not marked noindex',
@@ -529,7 +568,7 @@ test('every expectation, broken one at a time, fails its own check', async () =>
     {
       what: 'a page is marked in another way',
       files: { _headers: headersWith('/:part\n  X-Robots-Tag: noindex\n', '/:part\n  X-Robots-Tag: none\n') },
-      fails: ['GET /about: x-robots-tag', mustNotBeListed('/about'), `${ABOUT_FILE}: x-robots-tag`, ABOUT_UNLISTED],
+      fails: ['GET /about: x-robots-tag', mustNotBeListed('/about'), `${ABOUT_FILE}: x-robots-tag`, ABOUT_UNLISTED, `${LIST_FILE}: x-robots-tag`, LIST_UNLISTED],
     },
     // The file itself marks the home page: served and read alike, so the site agrees with the file. Only
     // what the script states outright says no.
@@ -543,7 +582,7 @@ test('every expectation, broken one at a time, fails its own check', async () =>
     {
       what: 'the "/:part" block is gone from the file itself (the same in what is served and in what the check reads)',
       ...inBoth(headersWith('\n/:part\n  X-Robots-Tag: noindex\n', '')),
-      fails: [mustNotBeListed('/about'), ABOUT_UNLISTED],
+      fails: [mustNotBeListed('/about'), ABOUT_UNLISTED, LIST_UNLISTED],
     },
     {
       what: 'the "/:part/*" block is gone from the file itself (the same in what is served and in what the check reads)',
@@ -585,6 +624,55 @@ test('every expectation, broken one at a time, fails its own check', async () =>
       what: 'the About page\'s text file has the mark twice',
       files: { 'about.txt': `${MARK}${SHIPPED}` },
       fails: [ABOUT_TEXT],
+    },
+    // -- the list of ways back --
+    {
+      // A host answers a path that names no file with the app's page: status 200, as HTML. That is the wallet
+      // before it published the list, and it is what the main site's deploy reads as "no list".
+      what: 'the list of ways back is not there (it did not reach the build)',
+      files: { [PAGES_FILE]: null },
+      fails: [LIST_TYPE, LIST_SAYS],
+    },
+    {
+      what: 'the list holds a page that the wallet does not take: a rabbit hole of another step',
+      files: { [PAGES_FILE]: listWith((steps) => steps['pass-it-on']?.push('/rabbit-hole/utxos')) },
+      fails: [LIST_SAYS],
+    },
+    {
+      what: 'the list lacks a page that the wallet takes: an older list, from before a rabbit hole had its card',
+      files: { [PAGES_FILE]: listWith((steps) => steps['waiting-room']?.pop()) },
+      fails: [LIST_SAYS],
+    },
+    {
+      what: 'the list lacks a step',
+      files: { [PAGES_FILE]: listWith((steps) => delete steps['the-seed']) },
+      fails: [LIST_SAYS],
+    },
+    {
+      what: 'the list holds a step that is none',
+      files: { [PAGES_FILE]: listWith((steps) => (steps['first-payment'] = ['/journey/how-bitcoin-works'])) },
+      fails: [LIST_SAYS],
+    },
+    {
+      what: 'the list holds a page in another spelling: with a slash at its end',
+      files: { [PAGES_FILE]: LIST.replace('"/rabbit-hole/mempool"', '"/rabbit-hole/mempool/"') },
+      fails: [LIST_SAYS],
+    },
+    {
+      what: 'the list is of another version of its shape',
+      files: { [PAGES_FILE]: LIST.replace('"version": 1', '"version": 2') },
+      fails: [LIST_SAYS],
+    },
+    {
+      // A program that reads the file as JSON is stopped by a mark in front of it.
+      what: 'the list has a byte order mark in front',
+      files: { [PAGES_FILE]: `${MARK}${LIST}` },
+      fails: [LIST_SAYS],
+    },
+    {
+      what: 'the list is cut short, and is no JSON any more',
+      files: { [PAGES_FILE]: LIST.slice(0, -3) },
+      fails: [LIST_SAYS],
     },
     // -- the Worker --
     {
@@ -720,7 +808,9 @@ test('every expectation, broken one at a time, fails its own check', async () =>
   assert.match(ran.out, /^FAIL {2}GET \/wallet\/receive: referrer-policy: expected "no-referrer", got "unsafe-url"$/m);
   assert.match(ran.out, /^FAIL {2}GET \/about: referrer-policy: expected "no-referrer", got "unsafe-url"$/m);
   assert.match(ran.out, /^FAIL {2}GET \/about\.txt: referrer-policy: expected "no-referrer", got "unsafe-url"$/m);
-  assert.match(ran.out, /^4 of [0-9]+ checks FAILED for http:\/\/localhost:[0-9]+$/m);
+  assert.match(ran.out, /^FAIL {2}GET \/do-it-pages\.json: referrer-policy: expected "no-referrer", got "unsafe-url"$/m);
+  // The three pages and the two files.
+  assert.match(ran.out, /^5 of [0-9]+ checks FAILED for http:\/\/localhost:[0-9]+$/m);
 });
 
 test('the About page\'s text file: there, as plain text, with a byte order mark in front, and behind the mark the repository\'s text to the character', async () => {
@@ -806,7 +896,7 @@ test('the About page\'s text file: there, as plain text, with a byte order mark 
   //    none, which is how fetch itself reads this file. So each of those bytes is a replacement character
   //    there, the text is another, and the check names the first place. The mark is in front all the
   //    same, and the mark's check passes. --
-  const latin = await scratchSite({ 'robots.txt': ROBOTS, 'about.txt': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(ABOUT, 'latin1')]) }, stack.handler);
+  const latin = await scratchSite({ 'robots.txt': ROBOTS, [PAGES_FILE]: LIST, 'about.txt': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(ABOUT, 'latin1')]) }, stack.handler);
   const asFetchReads = await (await fetch(`${latin.url}/about.txt`)).text();
   const first = ABOUT.search(/[^\x00-\x7f]/);
   assert.ok(first > 0 && asFetchReads.slice(0, first) === ABOUT.slice(0, first) && asFetchReads[first] === String.fromCharCode(0xfffd));
@@ -910,11 +1000,11 @@ test('Strict-Transport-Security: a max-age as long as ours passes, and so does a
     const checks = await liveCheck(local.url, EXPECT);
     assert.deepEqual(failed(checks), [], value);
     // The value that was looked at is the one this test sent, on every answer: the three pages and the Worker's six.
-    for (const path of [...PAGES, '/about.txt', '/api/config', '/api/no-such-path']) {
+    for (const path of [...PAGES, '/about.txt', '/do-it-pages.json', '/api/config', '/api/no-such-path']) {
       assert.equal((await fetch(`${local.url}${path}`)).headers.get('strict-transport-security'), value, `${path}: ${value}`);
     }
-    // Each page's is looked at twice: against the file, and against the floor in the script. The text file's once.
-    assert.equal(checks.filter((check) => check.name.endsWith(': strict-transport-security')).length, 2 * PAGES.length + 1 + WORKER_ANSWERS.length, value);
+    // Each page's is looked at twice: against the file, and against the floor in the script. The text file's once, and the list's once.
+    assert.equal(checks.filter((check) => check.name.endsWith(': strict-transport-security')).length, 2 * PAGES.length + 2 + WORKER_ANSWERS.length, value);
   }
 
   // A failed one says what was expected and what came.
@@ -1045,4 +1135,74 @@ test('a server that is not there fails every request, and the run', async () => 
 test('the Worker\'s headers it expects are the ones the Worker sends', async () => {
   const answer = await stack.handler(new Request('http://localhost/api/no-such-path'));
   for (const [name, value] of Object.entries(WORKER_HEADERS)) assert.equal(answer.headers.get(name), value, name);
+});
+
+test('the list of ways back: the one this script writes out is the one the app makes, and the wallet takes each page of it and nothing else', async () => {
+  // -- The list is written out in the script by hand, and nothing but this test holds it to the app's table:
+  //    the same steps, each with the same pages. --
+  const made = pagesList();
+  assert.deepEqual(Object.keys(WAYS_BACK), Object.keys(made.steps), 'the same steps, in the same order');
+  for (const [id, ways] of Object.entries(made.steps)) assert.deepEqual([...(WAYS_BACK[id] ?? [])], ways, id);
+  assert.equal(made.version, 1);
+  // And each of its pages is one the wallet takes for that step.
+  for (const [id, ways] of Object.entries(WAYS_BACK)) {
+    for (const path of ways) assert.equal(validFrom(id as keyof typeof made.steps, path), path, `${id}: ${path}`);
+  }
+
+  // -- What the check says of a file, in words. The file as the build writes it is the list. So is the same
+  //    list with the pages of a step in another order, or written on one line: the order carries no meaning,
+  //    and the main site's deploy reads the file as JSON. --
+  assert.equal(waysBackProblem(LIST, false), null);
+  assert.equal(waysBackProblem(JSON.stringify(JSON.parse(LIST)), false), null);
+  assert.equal(waysBackProblem(listWith((steps) => steps['hold-some']?.reverse()), false), null);
+  // Everything that is wrong is said, each by its step and its page.
+  assert.equal(
+    waysBackProblem(listWith((steps) => steps['pass-it-on']?.push('/rabbit-hole/utxos')), false),
+    '"pass-it-on" lists /rabbit-hole/utxos, which this script does not',
+  );
+  assert.equal(waysBackProblem(listWith((steps) => steps['waiting-room']?.pop()), false), '"waiting-room" does not list /rabbit-hole/mempool');
+  assert.equal(
+    waysBackProblem(listWith((steps) => (steps['waiting-room'] = ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin', '/rabbit-hole/mempool/'])), false),
+    '"waiting-room" lists /rabbit-hole/mempool/, which this script does not; "waiting-room" does not list /rabbit-hole/mempool',
+  );
+  assert.equal(waysBackProblem(listWith((steps) => delete steps['the-seed']), false), 'the step "the-seed" is missing');
+  assert.equal(waysBackProblem(listWith((steps) => (steps['first-payment'] = ['/journey/how-bitcoin-works'])), false), '"first-payment" is no step this script knows');
+  assert.equal(waysBackProblem(listWith((steps) => steps['hold-some']?.push('/journey/what-bitcoin-actually-is')), false), '"hold-some" lists a page twice');
+  assert.equal(waysBackProblem(LIST.replace('"version": 1', '"version": 2'), false), '"version" is 2, expected 1');
+  assert.equal(waysBackProblem('{"version":1}', false), 'there is no "steps" object');
+  assert.equal(waysBackProblem('{"version":1,"steps":[]}', false), 'there is no "steps" object');
+  assert.equal(waysBackProblem('{"version":1,"steps":{"hold-some":"/journey/what-bitcoin-actually-is"}}', false)?.includes('"hold-some" does not hold a list of paths'), true);
+  assert.equal(waysBackProblem('[]', false), 'the JSON is not an object');
+  assert.match(waysBackProblem(PAGE, false) ?? '', /^it is not JSON: it begins "<!doctype html>/);
+  assert.match(waysBackProblem('', false) ?? '', /^it is not JSON/);
+  assert.match(waysBackProblem(LIST, true) ?? '', /^the file starts with a byte order mark/);
+
+  // -- As the build ships it: every check on the file passes, and each was made. --
+  const shipped = await site();
+  const checks = (await liveCheck(shipped.url, EXPECT)).filter((check) => check.name.startsWith(LIST_FILE));
+  assert.deepEqual(failed(checks), []);
+  assert.deepEqual(
+    checks.map((check) => check.name),
+    [LIST_TYPE, LIST_SAYS, ...POLICY_NAMES.map((name) => `${LIST_FILE}: ${name}`), `${LIST_FILE}: x-robots-tag`, LIST_UNLISTED],
+  );
+  // What the local server sends for it: JSON, the build's bytes, and the mark that keeps it out of search results.
+  const answer = await fetch(`${shipped.url}/${PAGES_FILE}`);
+  assert.deepEqual([answer.status, answer.headers.get('content-type'), answer.headers.get('x-robots-tag')], [200, 'application/json', 'noindex']);
+  assert.equal(await answer.text(), LIST);
+
+  // -- A site without the file: the wallet as it was before it published the list. The host answers with the
+  //    app's page, and the check says so on both lines. --
+  const without = await site({ [PAGES_FILE]: null });
+  const missing = (await liveCheck(without.url, EXPECT)).filter((check) => !check.ok);
+  assert.deepEqual(missing, [
+    { name: LIST_TYPE, ok: false, detail: 'status 200, type "text/html; charset=utf-8"' },
+    { name: LIST_SAYS, ok: false, detail: `it is not JSON: it begins ${JSON.stringify(PAGE.slice(0, 60))}` },
+  ]);
+
+  // -- A host that sends the right list under another type: the kind fails, and the list passes. --
+  const typed = await inFrontOf(shipped.url, `/${PAGES_FILE}`, (headers) => headers.set('content-type', 'text/plain'));
+  assert.deepEqual(failed(await liveCheck(typed.url, EXPECT)), [LIST_TYPE]);
+  // With a charset behind the kind, it is still that kind.
+  const charset = await inFrontOf(shipped.url, `/${PAGES_FILE}`, (headers) => headers.set('content-type', 'application/json; charset=utf-8'));
+  assert.deepEqual(failed(await liveCheck(charset.url, EXPECT)), []);
 });

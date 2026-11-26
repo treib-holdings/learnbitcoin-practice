@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PAGES_FILE, pagesFileText } from '../build/do-it-pages.ts';
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(process.argv[2] ?? join(appDir, 'dist'));
@@ -198,5 +199,17 @@ if (!existsSync(join(dist, 'about.txt'))) {
   }
 }
 
+// The list of ways back: for each "Do it" step, the pages of the main site that the wallet leads a reader
+// back to. The main site's deploy reads it from the live wallet before it publishes a card, so it has to be
+// in the build, and it has to be exactly what the app's own table gives today (build/do-it-pages.ts makes
+// the text from that table): never an older copy, and never a list written by hand. A list that named a page
+// the wallet does not take would let the main site show a card whose way back the wallet ignores.
+const builtPages = join(dist, PAGES_FILE);
+if (!existsSync(builtPages)) {
+  problems.push(`there is no ${PAGES_FILE}: the main site's deploy asks the live wallet for it (the plugin in build/do-it-pages.ts writes it)`);
+} else if (readFileSync(builtPages, 'utf8') !== pagesFileText()) {
+  problems.push(`${PAGES_FILE} differs from the list that the table of src/lib/doit/steps.ts gives (build/do-it-pages.ts)`);
+}
+
 if (problems.length > 0) fail();
-console.log(`ok: ${dist} passes the dist guard (1 script file, 1 stylesheet, nothing inline, _headers, licenses.md, about.txt, the share picture)`);
+console.log(`ok: ${dist} passes the dist guard (1 script file, 1 stylesheet, nothing inline, _headers, licenses.md, about.txt, the share picture, the list of ways back)`);

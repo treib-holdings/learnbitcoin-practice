@@ -3,14 +3,15 @@
 //
 // The note says which steps the reader has started and finished, which
 // parts of each are ticked, and which step they are following. It holds
-// public things only: ticks, times, which of a chapter's two pages the
-// reader came from, the step a reader from a chapter came for when that
-// step sent them to another one first, a wallet fingerprint, a transaction
-// ID. Never one of the 12 words, never a key, never an answer the reader
-// typed. And no free text: every field is a tick, a time, one of a few
-// fixed values (one of a chapter's two pages, one of the six steps, one of
-// the two ways a wallet is kept), or hex characters of a fixed length (8
-// for a wallet fingerprint, 64 for a transaction ID).
+// public things only: ticks, times, which page of the main site the reader
+// came to a step from (one of the few pages that hold the step's card), the
+// step a reader from the main site came for when that step sent them to
+// another one first, a wallet fingerprint, a transaction ID. Never one of
+// the 12 words, never a key, never an answer the reader typed. And no free
+// text: every field is a tick, a time, one of a few fixed values (one of
+// the pages that hold a step's card, one of the six steps, one of the two
+// ways a wallet is kept), or hex characters of a fixed length (8 for a
+// wallet fingerprint, 64 for a transaction ID).
 //
 // The rules this file keeps:
 //
@@ -27,8 +28,8 @@
 //   - Reading takes the six steps and the listed fields and nothing else,
 //     each under its own check. A field that fails its check is dropped by
 //     itself; the rest of the note stands.
-//   - Reading never writes. So what a read dropped (a way back that is not
-//     the step's own chapter, a field this page does not know) is still in
+//   - Reading never writes. So what a read dropped (a way back that is no
+//     page of the step's card, a field this page does not know) is still in
 //     the stored text after it, though no screen is ever shown it. It
 //     leaves the storage at the next write, whatever that write is for:
 //     the one write function stores the note as it was read whenever it is
@@ -58,13 +59,18 @@
 // stored text holds a field that the earlier page's About does not list:
 // one of the six step IDs, which no screen of that page shows.
 //
+// The values of `from` grew the same way when rabbit holes became ways
+// back, and `v` stayed 1 again: a page of the earlier version takes such a
+// way back for none, drops it at its next write, and leads its reader to
+// the step's chapter, as it always did.
+//
 // Nothing here touches the page: the Storage is handed in, so node --test
 // runs every rule on a Map. This file and the wallet's key store are the
 // only two that write to the browser's storage.
 
 import { LANGS, STEPS, TXID_PATTERN, isStepId, type Lang, type StepId } from '@learnbitcoin/practice-contract';
 import type { Route } from '../router.ts';
-import { STEP_DEFS, sendPart } from './steps.ts';
+import { STEP_DEFS, rabbitHoleAt, sendPart, waysBack, type RabbitHole } from './steps.ts';
 
 /** Where the note lives in the browser's storage. "v1" is the format's version, like the note's own `v`. */
 export const PROGRESS_KEY = 'lbp_progress_v1';
@@ -78,9 +84,10 @@ export interface StepNote {
   /** When the step was done, in ms since 1970. Written once. */
   doneAt?: number;
   /**
-   * The page of the step's own chapter that the reader came from: that
-   * chapter's English path or its Spanish one, and nothing else (validFrom).
-   * The latest valid one.
+   * The page of the main site that the reader came from: one of the pages
+   * that hold this step's card, and nothing else (validFrom). That is the
+   * English or the Spanish page of the step's own chapter, or the page of a
+   * rabbit hole that the table lists for this step. The latest valid one.
    */
   from?: string;
   /**
@@ -88,15 +95,15 @@ export interface StepNote {
    * one ("There are no balances" needs a payment the wallet has sent, and
    * sends a reader who has sent none to "Pass it on"). One of the six step
    * IDs, never this step's own, and nothing else. This step leads back to
-   * it when it is done, and until then its "Back to the chapter" leads to
-   * the chapter the reader left (ledBackTo, roadStart). It is written only
-   * for a reader who came from a chapter (the change "detour"), and it
-   * counts only while the step it names is not done: the write that
-   * finishes that step takes it out. A later road to this step takes it
-   * out as well: the step's own card (the change "open"), and a need of a
-   * step that did not come from a chapter (the change "detour").
+   * it when it is done, and until then its link back leads to the page the
+   * reader left (ledBackTo, roadStart). It is written only for a reader
+   * who came from the main site (the change "detour"), and it counts only
+   * while the step it names is not done: the write that finishes that step
+   * takes it out. A later road to this step takes it out as well: the
+   * step's own card (the change "open"), and a need of a step that did not
+   * come from the main site (the change "detour").
    *
-   * A step that came from a chapter has a link to another step in two
+   * A step that came from the main site has a link to another step in two
    * cases, each inside one chapter: "There are no balances" to "Pass it
    * on", and "Prove the backup" to "The seed". An earlier version of this
    * page also sent such a step to "Hold some" for a wallet or for coins,
@@ -150,31 +157,34 @@ function isPayment(tx: unknown, sentAt: unknown): boolean {
 }
 
 /**
- * The way back to the main site for a step, checked: `value` if it is the
- * page of the step's own chapter, in English or in Spanish, character for
- * character as steps.ts has the two paths. Otherwise null.
+ * The way back to the main site for a step, checked: `value` if it is a
+ * page that holds the step's card, character for character as steps.ts has
+ * its path. Otherwise null. The pages that hold a step's card are the two
+ * pages of its own chapter, English and Spanish, and the pages of the
+ * rabbit holes that the table lists for the step (waysBack in steps.ts):
+ * four at the most today.
  *
- * The reader arrives on a step with "?from=<path>": the chapter page whose
- * card they pressed. "Back to the chapter" leads there. Whatever stands in
- * an address can have been written by anybody, so a way back counts only
- * when it is one of those two pages. Every other value is ignored without a
- * word, and the way back is then the step's chapter in the language of the
- * page: another page of the main site (it has no card for this step, so a
- * reader sent there would find nothing to come back to), another step's
- * chapter, the right path with a slash at its end or in capitals, a full
- * address, a path that names another host.
+ * The reader arrives on a step with "?from=<path>": the page whose card
+ * they pressed. The link back leads there. Whatever stands in an address
+ * can have been written by anybody, so a way back counts only when it is
+ * one of those pages. Every other value is ignored without a word, and the
+ * way back is then the step's chapter in the language of the page: another
+ * page of the main site (it has no card for this step, so a reader sent
+ * there would find nothing to come back to), another step's chapter, a
+ * rabbit hole that is listed for another step, the Spanish form of a page
+ * that the table has in English only, the right path with a slash at its
+ * end or in capitals, a full address, a path that names another host.
  *
  * So the note never keeps text of anybody's choosing. For each step this
- * field is one of two fixed strings, or it is not there: all it can say is
- * which of the chapter's two pages the reader came from.
+ * field is one of a few fixed strings, or it is not there: all it can say
+ * is which of the pages that hold the step's card the reader came from.
  *
  * The same check runs when the address is read, when the note is read,
  * when it is written, and again each time a link is built from it.
  */
 export function validFrom(id: StepId, value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const own = STEP_DEFS[id].chapter.path;
-  for (const lang of LANGS) if (value === own[lang]) return own[lang];
+  for (const path of waysBack(id)) if (value === path) return path;
   return null;
 }
 
@@ -200,7 +210,7 @@ function soundNote(id: StepId, value: unknown): StepNote | null {
   const note: StepNote = {};
   if (has('started') && fields.started === true) note.started = true;
   if (has('doneAt') && isTime(fields.doneAt)) note.doneAt = fields.doneAt;
-  // A way back that is not one of this step's two chapter pages is dropped here: no write puts it back,
+  // A way back that is not one of the pages that hold this step's card is dropped here: no write puts it back,
   // and the next write of any kind takes it out of the stored text (writeProgress).
   const from = has('from') ? validFrom(id, fields.from) : null;
   if (from !== null) note.from = from;
@@ -331,27 +341,27 @@ export function readProgress(local: Storage): Read {
 export type Change =
   /**
    * The step's screen was opened. The step is started, `from` becomes its
-   * way back if it is a valid one (one of the two pages of the step's own
-   * chapter: validFrom), and the step is the one followed, unless it is
+   * way back if it is a valid one (one of the pages that hold the step's
+   * card: validFrom), and the step is the one followed, unless it is
    * done: a done step that was still followed is let go instead (the
    * reader has now seen that it is done). An opening with a valid `from`
-   * is an arrival by the step's own card in its chapter: the step the
-   * reader came for on an earlier road (`cameFor`) is deleted from this
-   * step's note, because the card is the later road. An opening without
-   * one leaves it alone.
+   * is an arrival by the step's own card, in its chapter or in a rabbit
+   * hole: the step the reader came for on an earlier road (`cameFor`) is
+   * deleted from this step's note, because the card is the later road. An
+   * opening without one leaves it alone.
    */
   | { kind: 'open'; step: StepId; at: number; from: string | null }
   /**
    * The reader pressed the link of a need that leads to another step:
    * `step` is the step the link leads to, `cameFor` the step whose need it
-   * is. It is remembered only for a reader who came from a chapter: when
+   * is. It is remembered only for a reader who came from the main site: when
    * `cameFor` is one of the six and not `step`, is started and not done,
    * and was itself reached by its card or by a need. Then `cameFor` is
    * written into the note of `step`, and nothing else is: `step` is not
    * started by it and not followed, and no time is noted. A later press
    * takes the place of an earlier one. That holds for a later press that
    * is not remembered, too: when `cameFor` is started and not done and did
-   * not come from a chapter, what the note of `step` holds of another step
+   * not come from the main site, what the note of `step` holds of another step
    * the reader came for on an earlier road is deleted, so that `step` does
    * not lead the reader back to a step they are not on the way from.
    */
@@ -425,12 +435,12 @@ export function applyChange(progress: Progress, change: Change): Progress {
       if (!isTime(change.at)) break;
       const opened: StepNote = note ?? {};
       opened.started = true;
-      // The latest valid way back: one of this step's two chapter pages. An opening without one leaves the earlier one alone.
+      // The latest valid way back: one of the pages that hold this step's card. An opening without one leaves the earlier one alone.
       const from = validFrom(id, change.from);
       if (from !== null) {
         opened.from = from;
         // The reader pressed this step's own card: that is the road they are on now, and it leads back to
-        // this step's chapter. What an earlier road noted of the step they came for goes.
+        // the page of that card. What an earlier road noted of the step they came for goes.
         delete opened.cameFor;
       }
       next.steps[id] = opened;
@@ -446,18 +456,18 @@ export function applyChange(progress: Progress, change: Change): Progress {
 
     case 'detour': {
       const sender = change.cameFor;
-      // Only a step that is under way sends a reader anywhere, and only a reader who came from a chapter is
+      // Only a step that is under way sends a reader anywhere, and only a reader who came from the main site is
       // remembered: one who opened the step from the wallet's own list meets the screens as they are without this.
       if (!isStepId(sender) || sender === id) break;
       const sent = next.steps[sender];
       if (sent?.started !== true || sent.doneAt !== undefined) break;
-      if (cameFromChapter(next, sender)) {
+      if (cameFromSite(next, sender)) {
         // The one field, in a note that is made for it if the step has none: the step is not started by this.
         next.steps[id] = { ...note, cameFor: sender };
       } else if (note?.cameFor !== undefined && note.cameFor !== sender) {
         // This press is not remembered, and it is the reader's later road all the same. What an earlier road left
-        // here names another step: left standing, it would lead the reader back to that step, and to its chapter,
-        // from a trip they began somewhere else. (A note that held nothing else is taken out by soundProgress.)
+        // here names another step: left standing, it would lead the reader back to that step, and to the page of
+        // its card, from a trip they began somewhere else. (A note that held nothing else is taken out by soundProgress.)
         delete note.cameFor;
       }
       break;
@@ -568,7 +578,7 @@ export type WriteResult =
  * A change that changes nothing writes nothing: the stored text stays as
  * it is, also when it is something unreadable. With one exception. A note
  * of this version whose stored text is not the text this page writes holds
- * something a read dropped: a way back that is not the step's own chapter,
+ * something a read dropped: a way back that is no page of the step's card,
  * a field this page does not know, text of somebody's choosing. No screen
  * is ever shown it, and it is still in the browser. Reading must not write
  * (a look is no change), so it goes here, at the first change anyone hands
@@ -619,7 +629,7 @@ export function forgetProgress(local: Storage): boolean {
   }
 }
 
-// -- the way back to the chapter ------------------------------------------------
+// -- the way back to the main site ------------------------------------------------
 
 /** `address`, if it is on the same origin as `siteUrl` and that is a web address. Otherwise null. */
 function onSite(siteUrl: string, address: string): string | null {
@@ -634,8 +644,9 @@ function onSite(siteUrl: string, address: string): string | null {
 
 // How a reader came to a step. There are three ways, and the note says which:
 //
-//   by card    the reader pressed the step's card in its chapter: the note
-//              of the step holds a way back that counts (`from`). The note
+//   by card    the reader pressed the step's card on a page of the main
+//              site, in the step's chapter or in a rabbit hole: the note of
+//              the step holds a way back that counts (`from`). The note
 //              keeps the latest one for good, so this is a fact about the
 //              browser, not about one visit.
 //   by a need  a need of another step sent the reader here: the note of the
@@ -644,12 +655,17 @@ function onSite(siteUrl: string, address: string): string | null {
 //   from the   neither: the reader opened the step from the wallet's own
 //   list       list of steps, by a bookmark, or by "Next step".
 //
-// The first two together are "from a chapter". A step can have been
+// The first two together are "from the main site". A step can have been
 // reached by card once and by a need later, and then hold both fields: the
 // detour is the later road (an arrival by the card deletes the `cameFor`),
 // so where the two differ the detour decides.
+//
+// Several names below say "chapter" (chapterLink, and the piece that draws
+// the link, ChapterLink.svelte). They are from the time when a chapter was
+// the only page that held a step's card. Read them as "the page the reader
+// came from": a chapter of the Journey, or a rabbit hole.
 
-/** True when the reader came to this step by its own card in its chapter: its note holds a way back that counts. */
+/** True when the reader came to this step by its own card, in its chapter or in a rabbit hole: its note holds a way back that counts. */
 export function cameByCard(progress: Progress, id: StepId): boolean {
   return validFrom(id, progress.steps[id]?.from) !== null;
 }
@@ -665,8 +681,8 @@ export function ledBackTo(progress: Progress, id: StepId): StepId | null {
   return isStepId(to) && to !== id && progress.steps[to]?.doneAt === undefined ? to : null;
 }
 
-/** True when the reader came to this step from a chapter: by its own card, or sent by a need of another step. */
-export function cameFromChapter(progress: Progress, id: StepId): boolean {
+/** True when the reader came to this step from the main site: by its own card, or sent by a need of another step. */
+export function cameFromSite(progress: Progress, id: StepId): boolean {
   return cameByCard(progress, id) || ledBackTo(progress, id) !== null;
 }
 
@@ -687,6 +703,26 @@ export function roadStart(progress: Progress, id: StepId): StepId {
     passed.push(to);
     at = to;
   }
+}
+
+/**
+ * The rabbit hole at which the road that led to this step began, or null:
+ * the step at the start of the road (roadStart) holds a way back that
+ * counts, and that way back is the page of a rabbit hole. Null for a road
+ * that began at a chapter, and for a step that was opened from the wallet's
+ * own list.
+ *
+ * For such a reader three things on a step's screens read differently
+ * (screens/doit/view.ts): the step's opening leaves out the sentence that
+ * names its chapter, the line under it names the rabbit hole, and the link
+ * back says "Back to the rabbit hole". They do on every step of the road:
+ * a reader whom "There are no balances" sent on to "Pass it on" still came
+ * from the rabbit hole, and is led back to it.
+ */
+export function roadRabbitHole(progress: Progress, id: StepId): RabbitHole | null {
+  const start = roadStart(progress, id);
+  const from = validFrom(start, progress.steps[start]?.from);
+  return from === null ? null : rabbitHoleAt(start, from);
 }
 
 /** The most steps a done ending names: the main site reads no more than that in one ending. */
@@ -711,28 +747,36 @@ export function endingIds<Id extends string>(ids: readonly Id[]): Id[] {
 
 /**
  * The steps the link back of a done step names: this step first, then
- * every other step of the same chapter that is done, in the contract's
- * order, and nothing else. This step comes first because the main site
- * brings the first card named into view, and marks each card named.
+ * every other done step that has a card on the page the link leads to, in
+ * the contract's order, and nothing else. For a link that leads to the
+ * step's own chapter (`hole` is null) those are the other steps of that
+ * chapter. For a link that leads to a rabbit hole they are the other steps
+ * that the table lists for that rabbit hole, which can be fewer than the
+ * chapter has: a step is never named to a page that holds no card for it.
+ * This step comes first because the main site brings the first card named
+ * into view, and marks each card named.
  */
-export function doneWith(progress: Progress, id: StepId): StepId[] {
+export function doneWith(progress: Progress, id: StepId, hole: RabbitHole | null = null): StepId[] {
   const chapter = STEP_DEFS[id].chapter.key;
-  const others = STEPS.filter((other) => other !== id && STEP_DEFS[other].chapter.key === chapter && progress.steps[other]?.doneAt !== undefined);
+  const onPage = (other: StepId): boolean => (hole === null ? STEP_DEFS[other].chapter.key === chapter : hole.steps.includes(other));
+  const others = STEPS.filter((other) => other !== id && onPage(other) && progress.steps[other]?.doneAt !== undefined);
   return endingIds([id, ...others]);
 }
 
 /**
- * The link back to the main site for a step: "Back to the chapter". It is
- * built from the whole note, so that no caller can leave out the other
- * done steps of the chapter, or the step the reader came for.
+ * The link back to the main site for a step: "Back to the chapter", or
+ * "Back to the rabbit hole". It is built from the whole note, so that no
+ * caller can leave out the other done steps of the page, or the step the
+ * reader came for.
  *
  * The page is where the reader's road began. For a step that no need sent
- * the reader to, that is the step's own chapter: the one of its two pages
- * the reader came from (the note's `from`) or, with no such note, the one
- * in the language of this page. For a step that a need sent the reader to,
- * it is the page of the step at the start of that road (roadStart), found
- * in the same way: the reader pressed a card there, and is led back there,
- * not to the chapter of the step they were sent to.
+ * the reader to, that is the page whose card they pressed (the note's
+ * `from`): one of the two pages of the step's own chapter, or the page of a
+ * rabbit hole that holds the step's card. With no such note it is the
+ * step's chapter in the language of this page. For a step that a need sent
+ * the reader to, it is the page of the step at the start of that road
+ * (roadStart), found in the same way: the reader pressed a card there, and
+ * is led back there, not to the chapter of the step they were sent to.
  *
  * The ending says what the main site does on arrival:
  *
@@ -740,27 +784,34 @@ export function doneWith(progress: Progress, id: StepId): StepId[] {
  *                       is marked. The step is the one at the start of the
  *                       road: this step itself, or during a detour the step
  *                       whose card the reader pressed.
- *   #done=<step>,...    this step is done, and it is a step of the chapter
- *                       the link leads to: the page marks the card of each
- *                       step named, and scrolls to the first. Named are
- *                       this step, then the other done steps of its
- *                       chapter (doneWith).
+ *   #done=<step>,...    this step is done, and the page the link leads to
+ *                       holds a card for it: the page marks the card of
+ *                       each step named, and scrolls to the first. Named
+ *                       are this step, then the other done steps that have
+ *                       a card on that page (doneWith).
  *
- * A step that is done and belongs to another chapter than the one the link
- * leads to keeps the first ending until the detour is over: that page holds
- * no card for it, so a done ending would mark nothing there and open the
- * page at its top. Only a note that an earlier version of this page wrote
- * holds such a road: "Hold some", when a need of a step of the payment
- * chapter or of the keys chapter had sent the reader to it. (This version
- * sends a reader from a chapter to another step only inside one chapter.)
+ * "The page holds a card for this step" is one rule for both kinds of
+ * page. A chapter holds the cards of its own steps. A rabbit hole holds the
+ * cards of the steps that the table lists for it (steps.ts), and of no
+ * other, though they be steps of the same chapter.
  *
- * That is all the address holds: the main site's own address, one of a
- * chapter's two paths, and the ending. The ending names one step and says
- * whether it is done, and once it is done the other done steps of the same
- * chapter (About says so to the reader). Nothing of the wallet is in it,
- * and the link sends no referrer (ChapterLink.svelte). What follows "#" is
- * not part of the request for the page; a script of the main site's page
- * can read it.
+ * A step that is done and has no card on the page the link leads to keeps
+ * the first ending until the detour is over: a done ending would mark
+ * nothing there and open the page at its top. Two roads lead to that. One
+ * is in a rabbit hole: "There are no balances" on the page with the key
+ * `utxos` sends a reader with no payment to "Pass it on", which has no card
+ * there. The other is only in a note that an earlier version of this page
+ * wrote: "Hold some", when a need of a step of the payment chapter or of
+ * the keys chapter had sent the reader to it. (This version sends a reader
+ * from the main site to another step only inside one chapter.)
+ *
+ * That is all the address holds: the main site's own address, the path of
+ * one of the pages that hold a step's card, and the ending. The ending
+ * names one step and says whether it is done, and once it is done the
+ * other done steps that have a card on the same page (About says so to the
+ * reader). Nothing of the wallet is in it, and the link sends no referrer
+ * (ChapterLink.svelte). What follows "#" is not part of the request for
+ * the page; a script of the main site's page can read it.
  *
  * `siteUrl` is the main site's address from the settings, with no slash at
  * its end. The way back and the step the reader came for are checked once
@@ -772,10 +823,16 @@ export function doneWith(progress: Progress, id: StepId): StepId[] {
 export function chapterLink(siteUrl: string, id: StepId, lang: Lang, progress: Progress): string | null {
   const site = siteUrl.replace(/\/+$/, '');
   const start = roadStart(progress, id);
-  // One of the two pages of the chapter the road began in, whatever the note holds: the one the reader came from, or this page's language.
-  const path = validFrom(start, progress.steps[start]?.from) ?? STEP_DEFS[start].chapter.path[lang];
-  const marked = progress.steps[id]?.doneAt !== undefined && STEP_DEFS[id].chapter.key === STEP_DEFS[start].chapter.key;
-  const ending = marked ? `#done=${doneWith(progress, id).join(',')}` : `#do-${start}`;
+  // One of the pages that hold the card of the step the road began at, whatever the note holds: the one the reader came from.
+  const from = validFrom(start, progress.steps[start]?.from);
+  // Without one: that step's chapter, in this page's language.
+  const path = from ?? STEP_DEFS[start].chapter.path[lang];
+  // The rabbit hole the link leads to, or null when it leads to a chapter.
+  const hole = from === null ? null : rabbitHoleAt(start, from);
+  // Does the page the link leads to hold a card for this step? A chapter holds the cards of its own steps, a rabbit hole the ones listed for it.
+  const holdsCard = hole === null ? STEP_DEFS[id].chapter.key === STEP_DEFS[start].chapter.key : hole.steps.includes(id);
+  const marked = progress.steps[id]?.doneAt !== undefined && holdsCard;
+  const ending = marked ? `#done=${doneWith(progress, id, hole).join(',')}` : `#do-${start}`;
   return onSite(site, `${site}${path}${ending}`);
 }
 

@@ -1,7 +1,10 @@
 <script lang="ts">
   // One step, under its heading: the chapter it belongs to and the way
   // back there, the "done" card once it is done, its parts as an ordered
-  // list, and what the reader can do to the step itself.
+  // list, and what the reader can do to the step itself. For a reader
+  // whose road began at a rabbit hole of the main site, the first line
+  // names that rabbit hole in the chapter's place, and the way back leads
+  // to it.
   //
   // Each part says where it stands in one or two words. A ticked part says
   // what kind of proof it is: "Checked" for what the page checked against
@@ -48,7 +51,7 @@
   import { provideFrameNotes, type FrameNotes } from '../../components/wallet/frame-notes.ts';
   import WalletId from '../../components/wallet/WalletId.svelte';
   import { useDoit } from '../../lib/doit/doit-context.ts';
-  import { chapterLink } from '../../lib/doit/progress.ts';
+  import { chapterLink, roadRabbitHole } from '../../lib/doit/progress.ts';
   import { partCount, partDef, stepDef, type StepId } from '../../lib/doit/steps.ts';
   import { fill } from '../../lib/format.ts';
   import { focusHeading, router } from '../../lib/router.svelte.ts';
@@ -56,7 +59,7 @@
   import { strings } from '../../strings/index.ts';
   import Done from './Done.svelte';
   import OpenPart from './OpenPart.svelte';
-  import { canRestart, chapterHeading, checkedInSeed, partNameKey, stateKey, waitedOf, waitedText } from './view.ts';
+  import { backKey, canRestart, chapterHeading, checkedInSeed, partNameKey, rabbitHoleHeading, stateKey, waitedOf, waitedText } from './view.ts';
 
   interface Props {
     id: StepId;
@@ -89,12 +92,18 @@
   let restartable = $derived(canRestart(view, doit.kept, wallet.status));
 
   /**
-   * The way back to the chapter, built from the whole note: the one of the chapter's two pages the reader came
-   * from, or the one in this page's language. Where a need of another step sent the reader here, it is the
-   * chapter they left, at the card they pressed there, which need not be this step's own chapter. Null when no
-   * link can be built.
+   * The way back to the main site, built from the whole note: the page whose card the reader pressed (one of
+   * the chapter's two pages, or a rabbit hole that holds the step's card), or with no such page the chapter
+   * in this page's language. Where a need of another step sent the reader here, it is the page they left, at
+   * the card they pressed there, which need not be a page of this step's own chapter. Null when no link can
+   * be built.
    */
   let back = $derived(chapterLink(wallet.config.siteUrl, id, lang, doit.progress));
+  /**
+   * The rabbit hole the reader's road began at, or null: the same road the link above is built from. For such
+   * a reader the line under the lede names the rabbit hole, and the link says where it leads.
+   */
+  let hole = $derived(roadRabbitHole(doit.progress, id));
 
   /**
    * How long the step's payment waited for its block: from the note while
@@ -206,11 +215,12 @@
 </script>
 
 <!-- The chapter the step belongs to, and the way back to the chapter the reader came from (the same chapter,
-     unless a need of another step sent them here). Once the step is done, the way back is a button of the card below. -->
+     unless a need of another step sent them here). For a reader whose road began at a rabbit hole: that rabbit
+     hole by its name, and the way back to it. Once the step is done, the way back is a button of the card below. -->
 <p class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-base text-ink-600" data-testid="step-chapter">
-  <span>{chapterHeading(def.chapter, lang)}</span>
+  <span>{hole === null ? chapterHeading(def.chapter, lang) : rabbitHoleHeading(hole, lang)}</span>
   {#if back !== null && !done}
-    <ChapterLink href={back} data-testid="step-back">{t.back}</ChapterLink>
+    <ChapterLink href={back} data-testid="step-back">{t[backKey(hole)]}</ChapterLink>
   {/if}
 </p>
 

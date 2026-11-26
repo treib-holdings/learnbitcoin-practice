@@ -19,15 +19,23 @@
 // This file holds the rule and every test of it. It keeps the rule itself:
 // a sample that would break it is put together from its parts, and the
 // table's titles are read from the table, never typed here.
+//
+// The same holds for the other pages of the main site that the wallet names:
+// the rabbit holes that hold a step's card. The main site can retitle one of
+// them too. So a rabbit hole's title is written in one place, the table of
+// rabbit holes in the same file, and the one sentence that names a rabbit
+// hole takes it through a slot of its own, {rabbitHoleTitle}. A comment and
+// a test's name call a rabbit hole by its key, which is the last part of its
+// English address. The last test of this file holds all of that.
 
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
 import { LANGS, STEPS, type Lang } from '@learnbitcoin/practice-contract';
-import { CHAPTERS, chapterOf, chapterSlots, stepDef, type Chapter, type StepId } from '../src/lib/doit/steps.ts';
+import { CHAPTERS, RABBIT_HOLES, chapterOf, chapterSlots, rabbitHoleSlots, stepDef, type Chapter, type StepId } from '../src/lib/doit/steps.ts';
 import { fill, slotNames } from '../src/lib/format.ts';
-import { ledeKey, withChapters } from '../src/screens/doit/view.ts';
+import { ledeKey, rabbitHoleHeading, withChapters } from '../src/screens/doit/view.ts';
 import { strings, type Area } from '../src/strings/index.ts';
 import { ROOT, repositoryFiles, textOf } from './repository-files.ts';
 
@@ -614,7 +622,9 @@ test('each of those sentences is drawn through the table', () => {
   const count = (file: string, piece: string): number => codeOf(file).split(piece).length - 1;
   assert.deepEqual(calls('ledeKey'), ['app/src/screens/Step.svelte']);
   assert.equal(count('app/src/screens/Step.svelte', 'ledeKey('), 1);
-  assert.equal(count('app/src/screens/Step.svelte', 'withChapters(t[ledeKey(id)], router.lang, stepDef(id).chapter)'), 1);
+  // (Which of a step's two ledes it is, the note says: the one without the chapter's sentence for a reader whose
+  // road began at a rabbit hole. Either way it goes through the table: that lede has no slot, and stays as it is.)
+  assert.equal(count('app/src/screens/Step.svelte', 'withChapters(t[ledeKey(id, fromRabbitHole)], router.lang, stepDef(id).chapter)'), 1);
 
   // (c) The guides: the same, and the values a guide is filled from begin with the table's.
   assert.deepEqual(calls('guideKey'), ['app/src/screens/doit/OpenPart.svelte']);
@@ -720,5 +730,133 @@ test("no text file of the repository names a chapter by a number, and none but t
     problems,
     [],
     'a chapter is named by its key, in words (the bitcoin chapter, the payment chapter, the keys chapter); its number and its title are in the table of src/lib/doit/steps.ts and nowhere else',
+  );
+});
+
+// -- 6 ------------------------------------------------------------------------------------------
+
+/** Printable ASCII, and the same plus the letters and marks Spanish adds: the two alphabets of the string tables. */
+const ALPHABET = { en: /^[\x20-\x7e]*$/, es: /^[\x20-\x7eáéíóúüñÁÉÍÓÚÜÑ¿¡]*$/ } as const;
+
+/** The titles of the table of rabbit holes, each once, read the one way there is. */
+function rabbitHoleTitles(): string[] {
+  return [...new Set(LANGS.flatMap((lang) => RABBIT_HOLES.map((hole) => rabbitHoleSlots(lang, hole).rabbitHoleTitle ?? '')))];
+}
+
+test("a rabbit hole's title is in the table and nowhere else: no text of a string table and no other file holds one, and the one sentence that names a rabbit hole takes the title through its own slot", () => {
+  assert.ok(RABBIT_HOLES.length >= 4, `${RABBIT_HOLES.length} rabbit holes`);
+  const titles = rabbitHoleTitles();
+  assert.ok(titles.length >= RABBIT_HOLES.length, 'every rabbit hole has a title of its own');
+
+  // The one way to read a title: as the text a sentence is given, under one name.
+  for (const lang of LANGS) {
+    for (const hole of RABBIT_HOLES) {
+      const where = `${hole.key}, ${lang}`;
+      const slots = rabbitHoleSlots(lang, hole);
+      assert.deepEqual(Object.keys(slots), ['rabbitHoleTitle'], where);
+      const title = slots.rabbitHoleTitle ?? '';
+      // A title that can stand in a sentence of a string table, and keeps that table's rules. A page that the
+      // main site has in English only keeps its English title in every language, so it is held to the English
+      // alphabet there.
+      assert.notEqual(title, '', where);
+      assert.equal(title, title.trim(), where);
+      assert.ok(!title.includes('  '), where);
+      assert.ok(!/[{}!¡:"]/.test(title), where);
+      assert.equal(title, title.normalize('NFC'), where);
+      assert.match(title, ALPHABET[hole.path[lang] === undefined ? 'en' : lang], where);
+      // Where the main site has no page of the rabbit hole in a language, the title is the English page's.
+      if (hole.path[lang] === undefined) assert.equal(title, rabbitHoleSlots('en', hole).rabbitHoleTitle, where);
+      // A new object each time: what one screen does with it reaches no other.
+      assert.notEqual(rabbitHoleSlots(lang, hole), rabbitHoleSlots(lang, hole));
+    }
+    // In one language no two rabbit holes share a title: the line that names one says which.
+    const inLang = RABBIT_HOLES.map((hole) => rabbitHoleSlots(lang, hole).rabbitHoleTitle);
+    assert.equal(new Set(inLang).size, RABBIT_HOLES.length, `${lang}: two rabbit holes share a title`);
+  }
+  // A rabbit hole's title is no chapter's, and the other way round: a search for one never finds the other.
+  for (const title of titles) assert.ok(!tableTitles().includes(title), title);
+
+  // (a) No text of any string table holds one.
+  const texts = everyText();
+  assert.ok(texts.length > 1000, `the walk found ${texts.length} texts`);
+  const inTexts: string[] = [];
+  for (const { where, text } of texts) {
+    for (const title of titles) if (holdsTitle(text, title)) inTexts.push(`${where}: the title "${title}"`);
+  }
+  assert.deepEqual(inTexts, [], "a sentence names a rabbit hole through the slot that the table of rabbit holes fills (src/lib/doit/steps.ts)");
+
+  // (b) The slot is one sentence's, in each language: the line under a step's lede. It stands in quotation
+  //     marks, with no colon of the sentence's own beside it, as a chapter's title does. It is no slot of the
+  //     table of chapters, so the tests above never take that sentence for one that names a chapter.
+  const [first] = CHAPTERS;
+  assert.ok(first !== undefined);
+  for (const lang of LANGS) {
+    assert.ok(!Object.keys(chapterSlots(lang, first)).includes('rabbitHoleTitle'), lang);
+    const slotted = everyText().filter((each) => each.lang === lang && slotNames(each.text).includes('rabbitHoleTitle'));
+    assert.deepEqual(slotted.map((each) => `${each.area}.${each.key}`), ['doit.rabbitHoleHeading'], lang);
+    const [heading] = slotted;
+    assert.ok(heading !== undefined);
+    assert.deepEqual(slotNames(heading.text), ['rabbitHoleTitle'], lang);
+    assert.ok(heading.text.includes('"{rabbitHoleTitle}"'), `${lang}: {rabbitHoleTitle} does not stand in quotation marks`);
+    assert.ok(!heading.text.includes(':'), `${lang}: a colon beside a title`);
+    // Filled here, by fill() and the value the table gives: the result is whole, and it is what the screen's function gives.
+    for (const hole of RABBIT_HOLES) {
+      const filled = fill(heading.text, rabbitHoleSlots(lang, hole));
+      assert.ok(!filled.includes('{') && !filled.includes('}'), `${lang} ${hole.key}`);
+      assert.equal(rabbitHoleHeading(hole, lang), filled, `${lang} ${hole.key}`);
+    }
+  }
+
+  // (c) The sentence is drawn in one place, through that function, and the language handed to it is the page's
+  //     own: `lang` in a file whose `lang` is `router.lang`. Outside the two files that define them, nothing
+  //     else calls rabbitHoleHeading() or rabbitHoleSlots(), and no screen reads the sentence past the function.
+  const files = codeFiles();
+  assert.ok(files.length > 100, `${files.length} files of the app were read`);
+  const VIEW = 'app/src/screens/doit/view.ts';
+  const handed: Record<string, string[]> = {};
+  for (const file of files) {
+    if (file === VIEW || file === TABLE_FILE) continue;
+    const code = codeOf(file);
+    assert.ok(!/\.rabbitHoleHeading\b/.test(code), `${file} reads the sentence past rabbitHoleHeading()`);
+    for (const [name, place] of [
+      ['rabbitHoleHeading', 1],
+      ['rabbitHoleSlots', 0],
+    ] as const) {
+      for (const args of callsOf(code, name)) {
+        const lang = args[place] ?? '';
+        (handed[name] ??= []).push(file);
+        assert.ok(lang === 'router.lang' || lang === 'lang', `${file}: ${name}(${args.join(', ')}) is handed "${lang}" as its language`);
+        if (lang === 'lang') assert.ok(code.includes('let lang = $derived(router.lang);'), `${file}: its "lang" is not the page's language`);
+      }
+    }
+  }
+  assert.deepEqual(handed, { rabbitHoleHeading: ['app/src/screens/doit/StepBody.svelte'] }, 'every call was found');
+
+  // (d) No text file of the repository but the table's own holds a title: not a comment, not a test's name,
+  //     not a scenario, not the README. And the table does hold them: the search finds what it looks for.
+  for (const title of titles) {
+    assert.deepEqual(inFile('a.ts', `test('${title} is linked', () => {});`, [title]), [`the title "${title}"`]);
+    assert.deepEqual(inFile(TABLE_FILE, `title: '${title}'`, []), []);
+  }
+  const { files: all, how } = repositoryFiles();
+  assert.ok(all.length > 300, `${how} found ${all.length} files`);
+  const problems: string[] = [];
+  let read = 0;
+  for (const file of all) {
+    const text = textOf(file);
+    if (text === null || file === TABLE_FILE) continue;
+    read += 1;
+    const whole = joined(text);
+    for (const title of titles) {
+      if (holdsTitle(whole, title) || holdsTitle(text, title) || holdsTitle(file, title)) problems.push(`${file}: the title "${title}"`);
+    }
+  }
+  assert.ok(read > 300, `${read} text files were read`);
+  const table = textOf(TABLE_FILE) ?? '';
+  for (const title of titles) assert.ok(holdsTitle(table, title), title);
+  assert.deepEqual(
+    problems,
+    [],
+    'a rabbit hole is named by its key (the last part of its English address); its title is in the table of src/lib/doit/steps.ts and nowhere else',
   );
 });

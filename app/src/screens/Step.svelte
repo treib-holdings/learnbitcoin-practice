@@ -7,6 +7,11 @@
   // then lists its parts (doit/StepBody.svelte): which are ticked, which one
   // is open, and what to do in it.
   //
+  // Those opening sentences begin with what the step's chapter says. A
+  // reader whose road began at a rabbit hole of the main site has not read
+  // that chapter: for them the opening is the one without that sentence
+  // (ledeKey in doit/view.ts).
+  //
   // Nobody needs a wallet to read it: the first part of the first step is
   // "make one". The router shows this screen only for one of the six steps
   // of the contract; any other text after /do/ is "not found".
@@ -23,6 +28,7 @@
 
   import Page from '../components/Page.svelte';
   import { useDoit } from '../lib/doit/doit-context.ts';
+  import { roadRabbitHole } from '../lib/doit/progress.ts';
   import { stepDef, type StepId } from '../lib/doit/steps.ts';
   import { router } from '../lib/router.svelte.ts';
   import { strings } from '../strings/index.ts';
@@ -31,16 +37,18 @@
   import { ledeKey, withChapters } from './doit/view.ts';
 
   // Asked for here so that a page without the steps fails when it is made, not when a part is opened.
-  useDoit();
+  const doit = useDoit();
 
   let t = $derived(strings.doit[router.lang]);
 
   /** The step the address names. The router shows this screen for no other address. */
   let id = $derived<StepId>(router.route.name === 'step' ? router.route.id : 'hold-some');
   let title = $derived(t[stepDef(id).title]);
+  /** True for a reader whose road to this step began at a rabbit hole: the note says so, as it does for the link back. */
+  let fromRabbitHole = $derived(roadRabbitHole(doit.progress, id) !== null);
 </script>
 
-<Page eyebrow={t.name} {title} titleHook="step-title" lede={withChapters(t[ledeKey(id)], router.lang, stepDef(id).chapter)}>
+<Page eyebrow={t.name} {title} titleHook="step-title" lede={withChapters(t[ledeKey(id, fromRabbitHole)], router.lang, stepDef(id).chapter)}>
   <!-- Progress that cannot be read or kept is said first: it changes what every part below can do. -->
   <ProgressNotice />
   {#key id}

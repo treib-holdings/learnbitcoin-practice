@@ -15,12 +15,12 @@ import { test } from 'node:test';
 import { LANGS, STEPS, type AppConfig, type StepId } from '@learnbitcoin/practice-contract';
 import { ownAddresses, signPayment, viewPayment, type TxView } from '@learnbitcoin/practice-wallet';
 import { ACCOUNT, POT_ADDRESS, TXID, fundedState, sampleHistory } from '../dev/sample.ts';
-import { stripCount, stripOffersChapter, stripShows, stripSpeaks, stripText, stripView, stepTitle } from '../src/components/doit/strip.ts';
+import { stripCount, stripOffersWayBack, stripShows, stripSpeaks, stripText, stripView, stepTitle } from '../src/components/doit/strip.ts';
 import { EXPLAIN_SLOTS, explain } from '../src/lib/doit/explain.ts';
 import { DEFAULT_CONFIG } from '../src/lib/config.ts';
 import { judge, type BlockedReason, type PartView, type StepView, type WalletTrouble } from '../src/lib/doit/judge.ts';
 import { applyChange, chapterLink, type Progress, type StepNote } from '../src/lib/doit/progress.ts';
-import { CHAPTERS, STEP_DEFS, chapterOf, chapterSlots, nextStep, partCount, partDef } from '../src/lib/doit/steps.ts';
+import { CHAPTERS, RABBIT_HOLES, STEP_DEFS, chapterOf, chapterSlots, nextStep, partCount, partDef, waysBack } from '../src/lib/doit/steps.ts';
 import { fill, slotNames } from '../src/lib/format.ts';
 import { answerKey, positionsAnswered, positionsFor } from '../src/screens/doit/ask.ts';
 import { bitsText, sentenceBits } from '../src/screens/doit/bits.ts';
@@ -224,7 +224,7 @@ test('a step from the list that is sent to "Hold some" for a wallet: a reader wh
   assert.equal(needOf('hold-some', 3, 'no-coins', none, 'yes').also, undefined);
 });
 
-test('a step that came from a chapter is never sent to "Hold some": Create at its first part, Home at a later one and while the drill\'s wallet is out of the browser, the faucet for coins', () => {
+test('a step that came from the main site, from a chapter or from a rabbit hole, is never sent to "Hold some": Create at its first part, Home at a later one and while the drill\'s wallet is out of the browser, the faucet for coins', () => {
   const CREATE = { kind: 'screen', action: { label: 'actCreate', route: { name: 'new' } } };
   const HOME = { kind: 'screen', action: { label: 'actHome', route: { name: 'home' } } };
   const FAUCET = { kind: 'screen', action: { label: 'actFaucet', route: { name: 'receive' }, part: 'faucet' } };
@@ -232,14 +232,14 @@ test('a step that came from a chapter is never sent to "Hold some": Create at it
   const HAD_ONE = { text: 'needHadOne', action: { label: 'needHadOneLink', route: { name: 'home' } } };
   const HOLD = { kind: 'step', step: 'hold-some' };
   const others = ['pass-it-on', 'no-balances', 'waiting-room', 'the-seed', 'prove-the-backup'] as const;
-  /** What the note may say of "Hold some": nothing, started, done. None of it changes the road of a step from a chapter. */
+  /** What the note may say of "Hold some": nothing, started, done. None of it changes the road of a step from the main site. */
   const holds: [string, StepNote | undefined][] = [
     ['no note', undefined],
     ['started', started(1)],
     ['started, with coins', started(2)],
     ['done', doneNote('hold-some')],
   ];
-  /** The same checks for one step whose note says that it came from a chapter. */
+  /** The same checks for one step whose note says that it came from the main site. */
   const direct = (id: StepId, progress: Progress, label: string): void => {
     // No wallet, at the step's first part: Create, and under it the line for a reader who has a wallet already.
     assert.deepEqual(needOf(id, 1, 'no-wallet', progress, 'yes'), { text: 'need_no-wallet', more: null, link: CREATE, also: HAD_ONE }, label);
@@ -269,8 +269,9 @@ test('a step that came from a chapter is never sent to "Hold some": Create at it
   for (const id of others) {
     for (const [what, hold] of holds) {
       const also = hold === undefined ? {} : { 'hold-some': hold };
-      // Reached by its card, from either of its chapter's two pages; under way, at any of its parts.
-      for (const from of Object.values(STEP_DEFS[id].chapter.path)) {
+      // Reached by its card, from any page that holds it: either of its chapter's two pages, and each page of a
+      // rabbit hole that the table lists for the step. Under way, at any of its parts.
+      for (const from of waysBack(id)) {
         for (let done = 0; done < partCount(id); done++) {
           direct(id, note({ ...also, [id]: started(done, { from }) }, id), `${id} by card from ${from}, ${done} ticked, "Hold some": ${what}`);
         }
@@ -296,9 +297,15 @@ test('a step that came from a chapter is never sent to "Hold some": Create at it
   for (const [id, cameFor] of pairs) {
     for (const [what, hold] of holds) {
       const also = hold === undefined ? {} : { 'hold-some': hold };
+      // Whichever page the road began at: a page of the chapter, or a rabbit hole that holds the card of the
+      // step the reader came for. (No rabbit hole holds the card of "Pass it on": a reader from one reaches it
+      // only this way.)
+      for (const from of waysBack(cameFor)) {
+        const began = started(0, { from });
+        direct(id, note({ ...also, [cameFor]: began, [id]: { cameFor } }, cameFor), `${id} for ${cameFor} from ${from}, not opened yet, "Hold some": ${what}`);
+        direct(id, note({ ...also, [cameFor]: began, [id]: started(0, { cameFor }) }, id), `${id} for ${cameFor} from ${from}, "Hold some": ${what}`);
+      }
       const sender = started(0, { from: cardOf(cameFor) });
-      direct(id, note({ ...also, [cameFor]: sender, [id]: { cameFor } }, cameFor), `${id} for ${cameFor}, not opened yet, "Hold some": ${what}`);
-      direct(id, note({ ...also, [cameFor]: sender, [id]: started(0, { cameFor }) }, id), `${id} for ${cameFor}, "Hold some": ${what}`);
       // The step the reader came for is done (a stale field in a note handed in): no detour is left, and the step is from the list.
       const over: Progress = { v: 1, following: id, followedAt: NOW, steps: { ...also, [cameFor]: doneNote(cameFor, { from: cardOf(cameFor) }), [id]: started(0, { cameFor }) } };
       assert.deepEqual(needOf(id, 1, 'no-wallet', over, 'yes').link, hold?.doneAt !== undefined ? HOME : HOLD, `${id} for ${cameFor}, which is done, ${what}`);
@@ -307,7 +314,7 @@ test('a step that came from a chapter is never sent to "Hold some": Create at it
 
   // One thing in the note says, at another step's first part, that this reader had a wallet: the drill between
   // its removal and its restore. The wallet that was removed for it is the one to bring back, and a new one
-  // would leave the drill with "another wallet". So a step from a chapter leads to Home then, as at a later
+  // would leave the drill with "another wallet". So a step from the main site leads to Home then, as at a later
   // part, with no line under the link: Home says all three ways itself.
   const drillAt = (ticked: number, extra: StepNote = { wallet: FP, was: 'words' }): StepNote => started(ticked, extra);
   for (const id of ['pass-it-on', 'no-balances', 'waiting-room', 'the-seed'] as const) {
@@ -665,7 +672,7 @@ const cardOf = (id: StepId): string => STEP_DEFS[id].chapter.path.en;
 /** A done step's note, with whatever else it holds. */
 const doneNote = (id: StepId, extra: StepNote = {}): StepNote => ({ ...started(partCount(id)), doneAt: NOW, ...extra });
 
-test('a done step\'s ways on: back to the step the reader came for, or back to the chapter, and "Next step" only for a reader from the list', () => {
+test('a done step\'s ways on: back to the step the reader came for, or back to the page of its card, and "Next step" only for a reader from the list', () => {
   // The next step of each, where the chapter has one: what a reader from the list is offered.
   assert.deepEqual(
     STEPS.map((id) => nextStep(id)),
@@ -677,12 +684,20 @@ test('a done step\'s ways on: back to the step the reader came for, or back to t
       const progress: Progress = { v: 1, following: null, steps: own === undefined ? {} : { [id]: own } };
       assert.deepEqual(waysOn(id, progress), { led: null, next: nextStep(id) }, `${id}, from the list`);
     }
-    // Reached by its card, from either of the chapter's two pages: no "Next step". The reader goes back to the chapter.
-    for (const from of Object.values(STEP_DEFS[id].chapter.path)) {
+    // Reached by its card, from either of the chapter's two pages or from a rabbit hole that holds the card: no
+    // "Next step". The reader goes back to the page they came from.
+    for (const from of waysBack(id)) {
       assert.deepEqual(waysOn(id, note({ [id]: doneNote(id, { from }) })), { led: null, next: null }, `${id}, by card from ${from}`);
     }
-    // A way back that is none is no card: the note is then as if the reader had come from the list.
+    // A way back that is none is no card: the note is then as if the reader had come from the list. So is a
+    // rabbit hole that the table lists for another step.
     assert.deepEqual(waysOn(id, { v: 1, following: null, steps: { [id]: doneNote(id, { from: '/newsletter' }) } }), { led: null, next: nextStep(id) }, id);
+    for (const hole of RABBIT_HOLES) {
+      if (hole.steps.includes(id)) continue;
+      for (const from of Object.values(hole.path)) {
+        assert.deepEqual(waysOn(id, { v: 1, following: null, steps: { [id]: doneNote(id, { from }) } }), { led: null, next: nextStep(id) }, `${id}: ${from}`);
+      }
+    }
 
     // In a detour: a need of another step sent the reader here, and that step is not done. The card leads
     // back to it, and offers no "Next step" beside it.
@@ -747,49 +762,57 @@ test('a done step\'s ways on: back to the step the reader came for, or back to t
   assert.deepEqual(waysOn('pass-it-on', listed), { led: null, next: 'no-balances' });
 });
 
-test('the strip offers the link back to the chapter for a step that came from a chapter, and once a step is done', () => {
+test('the strip offers the link back to the main site for a step that came from there, and once a step is done; its words say whether it leads to a chapter or to a rabbit hole', () => {
   for (const id of STEPS) {
     // Under way, opened from the wallet's own list: the one link, "Back to the step", as it always was.
-    for (const own of [started(0), started(1)]) assert.equal(stripOffersChapter(note({ [id]: own }, id), id), false, `${id}, from the list`);
-    // Under way, reached by its card: the link back, from the start.
-    for (const from of Object.values(STEP_DEFS[id].chapter.path)) {
-      assert.equal(stripOffersChapter(note({ [id]: started(0, { from }) }, id), id), true, `${id}, by card`);
-      assert.equal(stripOffersChapter(note({ [id]: started(1, { from }) }, id), id), true, `${id}, by card`);
+    for (const own of [started(0), started(1)]) assert.equal(stripOffersWayBack(note({ [id]: own }, id), id), false, `${id}, from the list`);
+    // Under way, reached by its card, in its chapter or in a rabbit hole: the link back, from the start.
+    for (const from of waysBack(id)) {
+      assert.equal(stripOffersWayBack(note({ [id]: started(0, { from }) }, id), id), true, `${id}, by card from ${from}`);
+      assert.equal(stripOffersWayBack(note({ [id]: started(1, { from }) }, id), id), true, `${id}, by card from ${from}`);
     }
-    // A way back that is none is no card.
-    assert.equal(stripOffersChapter({ v: 1, following: id, followedAt: NOW, steps: { [id]: { started: true, from: '/newsletter' } } }, id), false, id);
+    // A way back that is none is no card, and neither is a rabbit hole that the table lists for another step.
+    assert.equal(stripOffersWayBack({ v: 1, following: id, followedAt: NOW, steps: { [id]: { started: true, from: '/newsletter' } } }, id), false, id);
+    for (const hole of RABBIT_HOLES) {
+      if (hole.steps.includes(id)) continue;
+      for (const from of Object.values(hole.path)) assert.equal(stripOffersWayBack({ v: 1, following: id, followedAt: NOW, steps: { [id]: { started: true, from } } }, id), false, `${id}: ${from}`);
+    }
     // Done: both links, however the reader came to the step.
-    for (const own of [doneNote(id), doneNote(id, { from: cardOf(id) })]) assert.equal(stripOffersChapter(note({ [id]: own }, id), id), true, `${id}, done`);
-    // Under way, sent here by a need of another step that is not done: the link back, and it leads to the chapter the reader left.
+    for (const own of [doneNote(id), doneNote(id, { from: cardOf(id) })]) assert.equal(stripOffersWayBack(note({ [id]: own }, id), id), true, `${id}, done`);
+    // Under way, sent here by a need of another step that is not done: the link back, and it leads to the page the reader left.
     for (const cameFor of STEPS) {
       if (cameFor === id) continue;
       const sent = note({ [id]: started(1, { cameFor }), [cameFor]: started(0, { from: cardOf(cameFor) }) }, id);
-      assert.equal(stripOffersChapter(sent, id), true, `${id} from ${cameFor}`);
+      assert.equal(stripOffersWayBack(sent, id), true, `${id} from ${cameFor}`);
       assert.equal(chapterLink(SITE, id, 'en', sent), `${SITE}${cardOf(cameFor)}#do-${cameFor}`, `${id} from ${cameFor}`);
       // With both a way back of its own and the memory: offered, and the detour decides where it leads.
       const both = note({ [id]: started(1, { from: cardOf(id), cameFor }), [cameFor]: started(0, { from: cardOf(cameFor) }) }, id);
-      assert.equal(stripOffersChapter(both, id), true);
+      assert.equal(stripOffersWayBack(both, id), true);
       assert.equal(chapterLink(SITE, id, 'en', both), `${SITE}${cardOf(cameFor)}#do-${cameFor}`, `${id} from ${cameFor}, with both`);
       // The step the reader came for is done (a stale field in a note handed in): no detour, so no link for a step from the list.
       const over: Progress = { v: 1, following: id, followedAt: NOW, steps: { [id]: started(1, { cameFor }), [cameFor]: doneNote(cameFor) } };
-      assert.equal(stripOffersChapter(over, id), false, `${id} from ${cameFor}, which is done`);
+      assert.equal(stripOffersWayBack(over, id), false, `${id} from ${cameFor}, which is done`);
     }
     // A step with no note at all (the strip is never drawn for one): nothing to offer.
-    assert.equal(stripOffersChapter({ v: 1, following: null, steps: {} }, id), false);
+    assert.equal(stripOffersWayBack({ v: 1, following: null, steps: {} }, id), false);
   }
   // The piece asks that one function, and builds the link from the whole note, as the step's own screen does.
   const piece = readFileSync(new URL('../src/components/doit/Strip.svelte', import.meta.url), 'utf8');
   assert.match(
     piece,
-    /let chapter = \$derived\(step !== null && stripOffersChapter\(doit\.progress, step\) \? chapterLink\(wallet\.config\.siteUrl, step, lang, doit\.progress\) : null\);/,
+    /let chapter = \$derived\(step !== null && stripOffersWayBack\(doit\.progress, step\) \? chapterLink\(wallet\.config\.siteUrl, step, lang, doit\.progress\) : null\);/,
   );
-  // The two links share one line that does not break inside itself, and "Back to the step" comes first.
+  // The two links share one line wherever both fit it, neither breaks inside itself (where the longest pair
+  // does not fit, the second goes whole to a line of its own), and "Back to the step" comes first.
   assert.match(
     piece,
-    /<div class="order-3 flex w-full items-center gap-x-4 whitespace-nowrap min-\[480px\]:order-2 min-\[480px\]:w-auto">\s*<a href=\{router\.link\(\{ name: 'step', id: step \}\)\} class=\{BACK\} data-testid="strip-back">\{t\.stripBack\}<\/a>\s*\{#if chapter !== null\}\s*<ChapterLink look="strip" href=\{chapter\} data-testid="strip-chapter">\{t\.back\}<\/ChapterLink>\s*\{\/if\}\s*<\/div>/,
+    /<div class="order-3 flex w-full flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap min-\[480px\]:order-2 min-\[480px\]:w-auto">\s*<a href=\{router\.link\(\{ name: 'step', id: step \}\)\} class=\{BACK\} data-testid="strip-back">\{t\.stripBack\}<\/a>\s*\{#if chapter !== null\}\s*<ChapterLink look="strip" href=\{chapter\} data-testid="strip-chapter">\{t\[backKey\(hole\)\]\}<\/ChapterLink>\s*\{\/if\}\s*<\/div>/,
   );
-  // The words on the two links, in both languages: on the narrowest phone the two must fit one line.
+  // The link's words are chosen from the same road its address is built from: the rabbit hole that road began at, or none.
+  assert.match(piece, /let hole = \$derived\(step === null \? null : roadRabbitHole\(doit\.progress, step\)\);/);
+  // The words on the links, in both languages: "Back to the step", and one of the two that lead to the main site.
   assert.deepEqual([en.stripBack, en.back, es.stripBack, es.back], ['Back to the step', 'Back to the chapter', 'Volver al paso', 'Volver al capítulo']);
+  assert.deepEqual([en.backRabbitHole, es.backRabbitHole], ['Back to the rabbit hole', 'Volver al tema']);
 });
 
 // -- progress kept --------------------------------------------------------------------------------

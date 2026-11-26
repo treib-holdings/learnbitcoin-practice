@@ -7,13 +7,14 @@
 // say (stripStep in lib/doit/progress.ts: the step that is followed, for 24
 // hours after it was last followed). Where that step stands is judge()'s.
 // This file turns the two into words, and says which links the strip
-// carries: "Back to the step" always, and "Back to the chapter" beside it
-// once the step is done, and all along for a reader who came to the step
-// from a chapter (stripOffersChapter).
+// carries: "Back to the step" always, and the link back to the main site
+// beside it ("Back to the chapter", or "Back to the rabbit hole" for a
+// reader who came from one) once the step is done, and all along for a
+// reader who came to the step from the main site (stripOffersWayBack).
 
 import type { Lang } from '@learnbitcoin/practice-contract';
 import type { BlockedReason, StepView } from '../../lib/doit/judge.ts';
-import { cameFromChapter, type Progress } from '../../lib/doit/progress.ts';
+import { cameFromSite, type Progress } from '../../lib/doit/progress.ts';
 import { STEP_DEFS, partCount, partDef, partKey, type StepId } from '../../lib/doit/steps.ts';
 import { fill, formatElapsed } from '../../lib/format.ts';
 import { strings } from '../../strings/index.ts';
@@ -119,18 +120,19 @@ export function stripShows(strip: StripView): boolean {
 }
 
 /**
- * Whether the strip carries the link back to the chapter beside "Back to
+ * Whether the strip carries the link back to the main site beside "Back to
  * the step". It does once the step is done, for every reader. And it does
- * all along for a step that came from a chapter: the reader pressed its
- * card there, or a need of another step sent them here on a road that
- * began at a card. That reader is on the wallet's own screens to do one
- * thing a chapter asked for, and the way back to the chapter must be in
- * view there, not two presses away. A reader who opened the step from the
- * wallet's own list did not come from a chapter: for them the strip of a
- * step under way has the one link.
+ * all along for a step that came from the main site: the reader pressed
+ * its card there, in a chapter or in a rabbit hole, or a need of another
+ * step sent them here on a road that began at a card. That reader is on
+ * the wallet's own screens to do one thing a page of the main site asked
+ * for, and the way back to that page must be in view there, not two
+ * presses away. A reader who opened the step from the wallet's own list
+ * did not come from the main site: for them the strip of a step under way
+ * has the one link.
  */
-export function stripOffersChapter(progress: Progress, step: StepId): boolean {
-  return progress.steps[step]?.doneAt !== undefined || cameFromChapter(progress, step);
+export function stripOffersWayBack(progress: Progress, step: StepId): boolean {
+  return progress.steps[step]?.doneAt !== undefined || cameFromSite(progress, step);
 }
 
 /**

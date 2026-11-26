@@ -478,7 +478,7 @@ scenario(
 );
 
 scenario(
-  '"Forget my progress": the question, an answer pressed in its first moment, "Keep it", and then the note gone and said so; the question and the line afterwards say that a mark a chapter shows is kept by the chapter\'s page and is left as it is; the wallet is not touched, every step reads as not started, and a step done again is counted again',
+  '"Forget my progress": the question, an answer pressed in its first moment, "Keep it", and then the note gone and said so; the question and the line afterwards say that a mark shown by a page of the main site is kept by that page and is left as it is; the wallet is not touched, every step reads as not started, and a step done again is counted again',
   { localOnly: true, timeout: 200_000 },
   async (s) => {
     const record = testRecord();
@@ -537,12 +537,13 @@ scenario(
     assert.ok(question.includes('Every tick and every finished step is erased from what this site keeps in this browser.'), question);
     assert.ok(!/erased from this browser/.test(question), question);
     assert.equal(await page.text('do-forget-confirm'), en.forgetYes);
-    // And of the other record of a done step, which the button does not reach: the mark a chapter shows. It is
-    // the second paragraph of what the answer "Forget it" names as its description.
+    // And of the other record of a done step, which the button does not reach: the mark that a page of the main
+    // site shows, a chapter or a rabbit hole. It is the second paragraph of what the answer "Forget it" names as
+    // its description.
     assert.equal(await page.text('do-forget-marks'), en.forgetMarks);
     assert.equal(
       en.forgetMarks,
-      'If a chapter of the Journey shows a step as done, that mark is kept by the chapter\'s page, in the browser that shows it. The chapter\'s page belongs to the main LearnBitcoin site, not to this one, so forgetting your progress here leaves the mark as it is.',
+      'If a chapter of the Journey or a rabbit hole shows a step as done, that mark is kept by that page, in the browser that shows it. The page belongs to the main LearnBitcoin site, not to this one, so forgetting your progress here leaves the mark as it is.',
     );
     assert.equal(
       await page.page.$eval(hook('do-forget-confirm'), (yes) => (document.getElementById(yes.getAttribute('aria-describedby') ?? '')?.textContent ?? '').replace(/\s+/g, ' ').trim()),
@@ -562,7 +563,7 @@ scenario(
     await untilAnswersCount();
     await page.click('do-forget-confirm');
     await page.waitFor('do-forgotten');
-    // The line that says so, and under it the same sentence on a chapter's own marks. The status region is
+    // The line that says so, and under it the same sentence on the main site's own marks. The status region is
     // told the first alone.
     assert.equal(await page.text('do-forgotten'), `${en.forgotten} ${en.forgetMarks}`);
     assert.equal(en.forgotten, 'Your "Do it" progress was forgotten. This site keeps none of it in this browser now.');

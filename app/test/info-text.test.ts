@@ -27,7 +27,7 @@ import { splitLead } from '../src/components/text.ts';
 import { DEFAULT_CONFIG } from '../src/lib/config.ts';
 import { slotNames } from '../src/lib/format.ts';
 import { DONE_LONGEST, DONE_MOST, PROGRESS_KEY, applyChange, chapterLink, emptyProgress, type Progress, type StepNote } from '../src/lib/doit/progress.ts';
-import { CHAPTERS, STEP_DEFS } from '../src/lib/doit/steps.ts';
+import { CHAPTERS, RABBIT_HOLES, STEP_DEFS } from '../src/lib/doit/steps.ts';
 import { RECORD_KEY, loadRecord, makeRecord } from '../src/lib/keystore.ts';
 import { TURNSTILE_SCRIPT, faucetWidgetOptions } from '../src/lib/turnstile.ts';
 import { asksPotCount, chapterUrl } from '../src/screens/doit/view.ts';
@@ -709,17 +709,17 @@ test("About, \"the faucet's bot check\": Cloudflare's script, loaded from the on
   assert.match(headers, /connect-src 'self';/);
 });
 
-test('About, "what our server sees": a link back to a chapter stays in this tab, sends no referrer, and its address names one step, says whether it is done, and then names the other done steps of that chapter', () => {
+test('About, "what our server sees": a link back to a chapter or to a rabbit hole stays in this tab, sends no referrer, and its address names one step, says whether it is done, and then names the other done steps that have a card on the same page', () => {
   const { en, es } = strings.about;
   // The sentence, in both languages: where the two kinds of link lead, which step the address of one of them
   // names and what it says of it, what else it names once that step is done, and what travels with neither.
   assert.equal(
     en.serverBack,
-    '"Back to the chapter", and a chapter\'s name on the Do it screen, lead to LearnBitcoin in this tab. The address of "Back to the chapter" names one step and says whether it is done: the step you are on or following, or a step that the note of your progress holds as the one you came for. Once the step it names is done, the address also names the other steps of that chapter that you have done. Nothing about the wallet travels with either.',
+    '"Back to the chapter", "Back to the rabbit hole", and a chapter\'s name on the Do it screen, lead to LearnBitcoin in this tab. The address of "Back to the chapter" or "Back to the rabbit hole" names one step and says whether it is done: the step you are on or following, or a step that the note of your progress holds as the one you came for. Once the step it names is done, the address also names the other steps you have done that have a card on the same page. Nothing about the wallet travels with any of them.',
   );
   assert.equal(
     es.serverBack,
-    '"Volver al capítulo", y el nombre de un capítulo en la pantalla Hazlo, llevan a LearnBitcoin en esta pestaña. La dirección de "Volver al capítulo" nombra un paso y dice si está terminado: el paso en el que estás o que estás siguiendo, o un paso que la nota de tu progreso guarda como el paso por el que venías. Cuando el paso que nombra está terminado, la dirección nombra también los otros pasos de ese capítulo que ya terminaste. Con ninguno de los dos viaja nada de la billetera.',
+    '"Volver al capítulo", "Volver al tema", y el nombre de un capítulo en la pantalla Hazlo, llevan a LearnBitcoin en esta pestaña. La dirección de "Volver al capítulo" o de "Volver al tema" nombra un paso y dice si está terminado: el paso en el que estás o que estás siguiendo, o un paso que la nota de tu progreso guarda como el paso por el que venías. Cuando el paso que nombra está terminado, la dirección nombra también los otros pasos que ya terminaste y que tienen una tarjeta en la misma página. Con ninguno de ellos viaja nada de la billetera.',
   );
   // It says what the address names, and promises nothing about who reads it: what follows "#" is not sent
   // with the request for the page, and a script of the main site's page can read it. So neither this sentence
@@ -732,8 +732,14 @@ test('About, "what our server sees": a link back to a chapter stays in this tab,
       assert.doesNotMatch(said, /se queda en (este|tu|el) navegador|nunca sale|no se envía|no llega a|nadie (ve|lee)|no se puede leer/i, `about.${lang}.${key}`);
     }
   }
-  // It names the link by the words on the link, and the screen by its own name.
+  // It names each of the two links by the words on the link, and the screen by its own name.
   assert.deepEqual([strings.doit.en.back, strings.doit.es.back], ['Back to the chapter', 'Volver al capítulo']);
+  assert.deepEqual([strings.doit.en.backRabbitHole, strings.doit.es.backRabbitHole], ['Back to the rabbit hole', 'Volver al tema']);
+  for (const lang of LANGS) {
+    for (const label of [strings.doit[lang].back, strings.doit[lang].backRabbitHole]) {
+      assert.equal(strings.about[lang].serverBack.split(`"${label}"`).length - 1, 2, `about.${lang}.serverBack names "${label}" where it says where the links lead, and where it says what the address names`);
+    }
+  }
   assert.deepEqual([strings.doit.en.name, strings.doit.es.name], ['Do it', 'Hazlo']);
   // The short version names it among what leaves the browser, in the order the page takes them.
   assert.equal(
@@ -800,28 +806,35 @@ test('About, "what our server sees": a link back to a chapter stays in this tab,
   // -- This tab, and these links only. The one piece that draws a link back has no target and no rel ... --
   const link = source('src/components/doit/ChapterLink.svelte');
   assert.doesNotMatch(code(link), /target=|rel=/);
-  // ... and "Back to the chapter" in its three places, and a chapter's name on the list of steps, are all drawn by it.
+  // ... and the link back in its three places ("Back to the chapter", or "Back to the rabbit hole" for a reader
+  // who came from one: backKey() says which), and a chapter's name on the list of steps, are all drawn by it.
+  const BACK = '{t[backKey(hole)]}';
   const drawn: [file: string, words: string][] = [
-    ['src/screens/doit/StepBody.svelte', '{t.back}'],
-    ['src/screens/doit/Done.svelte', '{t.back}'],
-    ['src/components/doit/Strip.svelte', '{t.back}'],
+    ['src/screens/doit/StepBody.svelte', BACK],
+    ['src/screens/doit/Done.svelte', BACK],
+    ['src/components/doit/Strip.svelte', BACK],
     ['src/screens/Do.svelte', '{chapterHeading(chapter, lang)}'],
   ];
   for (const [file, words] of drawn) {
     const text = source(file);
     const inLink = text.split(`>${words}</ChapterLink>`).length - 1;
     assert.equal(inLink, 1, `${file}: ${words} is the text of one link back`);
-    if (words === '{t.back}') assert.equal(text.split(words).length - 1, inLink, `${file}: "Back to the chapter" is drawn by ChapterLink and by nothing else`);
+    if (words === BACK) assert.equal(text.split('backKey(').length - 1, inLink, `${file}: the words of the link back are drawn by ChapterLink and by nothing else`);
   }
-  // No other file of the app draws those words, or that piece.
+  // No other file of the app draws those words, or that piece. (The key of the words is chosen in one file,
+  // screens/doit/view.ts, which draws nothing.)
   for (const name of files) {
     if (drawn.some(([file]) => file === `src/${name}`) || name === 'components/doit/ChapterLink.svelte') continue;
-    assert.doesNotMatch(code(readFileSync(new URL(name, root), 'utf8')), /ChapterLink|\bt\.back\b|doit\[[a-z.]+\]\.back\b/, name);
+    const text = code(readFileSync(new URL(name, root), 'utf8'));
+    assert.doesNotMatch(text, /ChapterLink|\bt\.back(RabbitHole)?\b|doit\[[a-z.]+\]\.back(RabbitHole)?\b/, name);
+    if (name !== 'screens/doit/view.ts') assert.doesNotMatch(text, /\bbackKey\(/, name);
   }
+  assert.match(source('src/screens/doit/view.ts'), /export function backKey\(hole: RabbitHole \| null\): DoitKey \{\s*return hole === null \? 'back' : 'backRabbitHole';\s*\}/);
 
-  // -- The address of "Back to the chapter": the main site, one of a chapter's two pages, and the ending that
-  //    names one step, says whether it is done, and once it is done names the other done steps of that chapter.
-  //    Nothing else, whatever the note holds. In each of the five states a step can be in: --
+  // -- The address of a link back: the main site, one of the pages that hold a step's card, and the ending that
+  //    names one step, says whether it is done, and once it is done names the other done steps that have a card
+  //    on that page. Nothing else, whatever the note holds. First for a road that began at a chapter, in each
+  //    of the five states a step can be in (a road that began at a rabbit hole follows): --
   const SITE = 'https://www.learnbitcoin.com';
   const doneAt = Date.UTC(2026, 10, 15, 12);
   const pagesOf = (id: (typeof STEPS)[number]): string[] => Object.values(STEP_DEFS[id].chapter.path);
@@ -884,8 +897,36 @@ test('About, "what our server sees": a link back to a chapter stays in this tab,
       assert.doesNotMatch(link, /73c5da0a|abab|passkey|[0-9]{6}/, `${id}, ${cameFor}: ${link}`);
     }
   }
+  // -- The same for a road that began at a rabbit hole: "Back to the rabbit hole". The page is the rabbit hole
+  //    the reader came from, and "the other steps you have done that have a card on the same page" are the
+  //    ones the table lists for that rabbit hole: never a step of the same chapter that has no card there. --
+  for (const hole of RABBIT_HOLES) {
+    for (const from of Object.values(hole.path)) {
+      for (const id of hole.steps) {
+        for (const lang of LANGS) {
+          const where = `${id} from ${from}, ${lang}`;
+          // Not done: the step the reader is on, and that it is not done. The page is the one they came from,
+          // whatever language the wallet is read in.
+          assert.deepEqual(partsOf(chapterLink(SITE, id, lang, alone(id, full({ from }))), where), { page: from, ending: `#do-${id}` }, where);
+          // Done, with every step done: this step first, then the other steps that have a card on this page.
+          const all: Progress = { v: 1, following: id, followedAt: doneAt, steps: Object.fromEntries(STEPS.map((each) => [each, full({ doneAt, ...(each === id ? { from } : {}) })])) };
+          const marked = partsOf(chapterLink(SITE, id, lang, all), `${where}, all done`);
+          const named = marked.ending.slice('#done='.length).split(',');
+          assert.equal(marked.page, from, where);
+          assert.equal(named[0], id, where);
+          assert.deepEqual([...named].sort(), [...hole.steps].sort(), `${where}: the done steps that have a card on this page, and no other`);
+          // A step of the same chapter that has no card on the page is never named there.
+          for (const each of STEPS) {
+            if (chapterKeyOf(each) === chapterKeyOf(id) && !hole.steps.includes(each)) assert.ok(!named.includes(each), `${where}: ${each} has no card on that page`);
+          }
+          assert.doesNotMatch(chapterLink(SITE, id, lang, all) ?? '', /73c5da0a|abab|passkey|[0-9]{6}/, where);
+        }
+      }
+    }
+  }
+
   // The note that holds a step as "the one you came for" is written by the press of a need's link, and only for
-  // a reader who came from a chapter: so the step it names is one whose card they pressed, or were led on from.
+  // a reader who came from the main site: so the step it names is one whose card they pressed, or were led on from.
   let pressed: Progress = applyChange(emptyProgress(), { kind: 'open', step: 'pass-it-on', at: doneAt, from: '/journey/how-bitcoin-works' });
   pressed = applyChange(pressed, { kind: 'detour', step: 'hold-some', cameFor: 'pass-it-on' });
   assert.deepEqual(pressed.steps['hold-some'], { cameFor: 'pass-it-on' });
@@ -894,9 +935,12 @@ test('About, "what our server sees": a link back to a chapter stays in this tab,
   // -- The README says the same of the address, as the code builds it: both forms of the ending, the two
   //    limits, which step is named, and that a script of the main site's page can read what follows "#". --
   const readme = source('../README.md').replace(/\s*\n\s*/g, ' ');
-  const bullet = readme.slice(readme.indexOf('- "Back to the chapter", on a step\'s screen and on the strip'), readme.indexOf('## Known limits'));
+  const bullet = readme.slice(readme.indexOf('- "Back to the chapter" and "Back to the rabbit hole", on a step\'s screen and on the strip'), readme.indexOf('## Known limits'));
   assert.ok(bullet.length > 400, 'the README has the bullet on the link back');
-  assert.match(bullet, /`#do-<step>` until it is, and from then on `#done=<step>` followed by the other done steps of the same chapter \(`#done=<step>,<step>`; never more than six steps or 200 characters\)\./);
+  assert.match(bullet, /`#do-<step>` until it is, and from then on `#done=<step>` followed by the other done steps that have a card on the same page \(`#done=<step>,<step>`; never more than six steps or 200 characters\)\./);
+  // Which pages: the ones that hold the named step's card, a closed list that the wallet publishes.
+  assert.match(bullet, /The page is one of the pages that hold the named step's card: the two pages of its chapter, English or Spanish, or a rabbit hole that the wallet's table lists for the step \(`app\/src\/lib\/doit\/steps\.ts`\)\./);
+  assert.match(bullet, /The list is closed: the wallet leads a reader to no other page, whatever a link says, and it publishes the list as `\/do-it-pages\.json`, which the build makes from that table\./);
   assert.deepEqual([DONE_MOST, DONE_LONGEST], [6, 200]);
   assert.match(bullet, /The step is the one the link is shown for, or the step that the note holds as the one the reader came for \(`cameFor` in `app\/src\/lib\/doit\/progress\.ts`\)\./);
   assert.match(bullet, /What follows `#` is not sent with the request for the page; scripts of the main site's page can read it/);
@@ -906,7 +950,7 @@ test('About, "what our server sees": a link back to a chapter stays in this tab,
   assert.match(bullet, /scripts of the main site's page can read it\.\s*$/);
   assert.doesNotMatch(readme, /main site's own pages say|say what they do with it/);
   assert.match(bullet, /They send no referrer: the app's pages are served with `Referrer-Policy: no-referrer`, and no link is an exception to it\./);
-  // The two forms are the ones chapterLink() gives: a step under way, and a done step with another done step of its chapter.
+  // The two forms are the ones chapterLink() gives: a step under way, and a done step with another done step that has a card on the same page (here: its chapter).
   const forms: Progress = { v: 1, following: null, steps: { 'pass-it-on': { started: true, doneAt }, 'no-balances': { started: true, doneAt }, 'waiting-room': { started: true } } };
   assert.equal(chapterLink(SITE, 'waiting-room', 'en', forms)?.split('#')[1], 'do-waiting-room');
   assert.equal(chapterLink(SITE, 'pass-it-on', 'en', forms)?.split('#')[1], 'done=pass-it-on,no-balances');

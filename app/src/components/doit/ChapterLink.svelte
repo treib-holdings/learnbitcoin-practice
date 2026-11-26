@@ -1,14 +1,17 @@
 <script lang="ts">
-  // A link back to the main site: to the chapter a "Do it" step belongs to.
+  // A link back to the main site: to the chapter a "Do it" step belongs to,
+  // or to the page a reader came from to do the step, which is a chapter or
+  // a rabbit hole. (The piece keeps its name from the time when that page
+  // was always a chapter.)
   //
   // It is the one kind of link in the app that leaves this site in the
-  // same tab. A reader comes here from a chapter's card to do a step, and
-  // goes back to where they were: a new tab for the way back would leave
-  // them with two copies of the chapter.
+  // same tab. A reader comes here from a card on the main site to do a
+  // step, and goes back to where they were: a new tab for the way back
+  // would leave them with two copies of that page.
   //
   // It sends no referrer, like every other request this page makes: the
   // page's own policy is "no-referrer" (public/_headers), and this link is
-  // no exception to it. So the request for the chapter's page carries no
+  // no exception to it. So the request for the main site's page carries no
   // Referer header, and the page it leads to finds document.referrer
   // empty. That is all "no referrer" means, and all that is said of it.
   //
@@ -22,10 +25,11 @@
   // e2e/scenarios/doit-chapter.test.ts follows the link to a stand-in on
   // the same site, and reads that header there.
   //
-  // What the link itself carries is its address and nothing else: a
-  // chapter's page and, on "Back to the chapter", an ending that names one
-  // step and says whether it is done, and once it is done the other done
-  // steps of the same chapter (chapterLink in lib/doit/progress.ts). What
+  // What the link itself carries is its address and nothing else: a page
+  // of the main site (a chapter's, or a rabbit hole's) and, on "Back to the
+  // chapter" and "Back to the rabbit hole", an ending that names one step
+  // and says whether it is done, and once it is done the other done steps
+  // that have a card on the same page (chapterLink in lib/doit/progress.ts). What
   // follows "#" in an address is not sent with the request for the page; a
   // script of the main site's page can read it. About says to the reader
   // what the address names, and test/info-text.test.ts holds that sentence

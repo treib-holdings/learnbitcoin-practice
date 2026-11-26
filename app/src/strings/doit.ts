@@ -23,9 +23,19 @@
 //     the table of chapters (lib/doit/steps.ts), and says what the chapter
 //     teaches without saying where in the chapter it stands.
 //     test/chapter-names.test.ts holds every table to it.
+//   - No sentence holds the title of a rabbit hole as text either. The one
+//     line that names a rabbit hole takes {rabbitHoleTitle} from the table
+//     of rabbit holes in the same file, and the same test holds it there.
+//   - A reader who came from a rabbit hole of the main site has not come
+//     from a chapter. For that reader a step's lede is the one that leaves
+//     out the sentence about its chapter (ledeRabbitHole_<step>), the line
+//     under it names the rabbit hole (rabbitHoleHeading), and the link
+//     back says where it leads (backRabbitHole). Nothing else changes for
+//     them: the sentences that name the keys chapter are the same for
+//     every reader.
 //   - Some keys are built from a step's ID or a reason, so their names are
 //     fixed by the code that looks them up: title_<step>, lede_<step>,
-//     done_<step>, part_<step>_<number>, guide_<step>_<number>,
+//     ledeRabbitHole_<step>, done_<step>, part_<step>_<number>, guide_<step>_<number>,
 //     need_<reason>, stripNeed_<reason> and explain_<sentence>
 //     (lib/doit/steps.ts, lib/doit/judge.ts, lib/doit/explain.ts).
 //     test/doit-text.test.ts holds the table to those lists.
@@ -118,11 +128,12 @@ export const en = {
     'Every tick and every finished step is erased from what this site keeps in this browser. Your wallet and its coins are not touched, and each step can be done again.',
   /**
    * The second record of a done step. Drawn in two places on the list of steps: in the question, under the
-   * sentence above, and under the line that says the note is gone (forgotten). It says who keeps a chapter's
-   * mark and where, whose that page is, and that forgetting here leaves the mark. It is true while no chapter
-   * marks anything, too: it speaks of a chapter that "shows a step as done", if one does.
+   * sentence above, and under the line that says the note is gone (forgotten). It says who keeps the mark of
+   * a card and where, whose that page is, and that forgetting here leaves the mark. A card stands in a chapter
+   * of the Journey or in a rabbit hole, so the sentence names both. It is true while no page marks anything,
+   * too: it speaks of a page that "shows a step as done", if one does.
    *
-   * Where: in the browser that shows the chapter. When this was written the main site's script kept a mark in
+   * Where: in the browser that shows the page. When this was written the main site's script kept a mark in
    * that browser's storage for the main site and sent it nowhere, and the main site's privacy page said of its
    * reading progress that it lives only on the reader's device. The sentence says where because "kept on the
    * main site" alone can be read as a record on a server, and there is none. It says "the browser that shows
@@ -130,8 +141,8 @@ export const en = {
    * ever keeps a mark anywhere else, this sentence has to change with it.
    *
    * It says nothing of how the mark is cleared, on purpose. That is the main site's to decide and to change,
-   * and when this was written the main site had no control for it that every reader can reach: none on a
-   * chapter's page. So the sentence must never say more than the main site's own pages do. Nor does it point
+   * and when this was written the main site had no control for it that every reader can reach: none on the
+   * page of a card. So the sentence must never say more than the main site's own pages do. Nor does it point
    * to the browser's site data: most browsers erase stored data site by site, and to them the main site and
    * this wallet are one site, so that advice could take the wallet with the marks.
    *
@@ -139,7 +150,7 @@ export const en = {
    * LearnBitcoin site" is the other one, named without its address: a host name is a fact, and facts are slots.
    */
   forgetMarks:
-    "If a chapter of the Journey shows a step as done, that mark is kept by the chapter's page, in the browser that shows it. The chapter's page belongs to the main LearnBitcoin site, not to this one, so forgetting your progress here leaves the mark as it is.",
+    'If a chapter of the Journey or a rabbit hole shows a step as done, that mark is kept by that page, in the browser that shows it. The page belongs to the main LearnBitcoin site, not to this one, so forgetting your progress here leaves the mark as it is.',
   forgetYes: 'Forget it',
   forgetNo: 'Keep it',
   /**
@@ -205,12 +216,44 @@ export const en = {
   'lede_prove-the-backup':
     "This is chapter {number}'s drill: remove the wallet, then bring it back from the paper alone. A wallet that comes back with its coins shows that the backup works.",
   /**
+   * The same ledes for a reader whose road began at a rabbit hole of the main site (roadRabbitHole in
+   * lib/doit/progress.ts): without the sentence that says what the step's chapter says. That reader came from
+   * another page, and may never have read the chapter. One for each step whose lede names its chapter, and the
+   * same one whichever rabbit hole the reader came from. "The waiting room" has none: its lede names no
+   * chapter, and every reader is shown it. "Pass it on" has one, though no rabbit hole holds its card: "There
+   * are no balances" sends a reader who has sent no payment on to it.
+   */
+  'ledeRabbitHole_hold-some':
+    'Here you get some coins to hold: practice coins with no value, on a network that works the way Bitcoin does.',
+  'ledeRabbitHole_pass-it-on':
+    'Here you tap Send yourself, and pay a few practice coins into the pot for the learner who comes after you.',
+  'ledeRabbitHole_no-balances':
+    'A wallet has no balance, only coins. Here you count your own, and read what one of your payments did to them.',
+  'ledeRabbitHole_the-seed':
+    "Every key in the wallet is made from the 12 words. Here you put this wallet's words on paper, and check that the paper is right.",
+  'ledeRabbitHole_prove-the-backup':
+    'This is the backup drill: remove the wallet, then bring it back from the paper alone. A wallet that comes back with its coins shows that the backup works.',
+  /**
+   * In the place of the chapter's heading under a step's lede, for that same reader: the main site's word for
+   * such a page, and the title of the rabbit hole they came from. {rabbitHoleTitle} is from the table of rabbit
+   * holes (lib/doit/steps.ts). It stands in quotation marks, and no colon stands before it, as with a
+   * chapter's title.
+   */
+  rabbitHoleHeading: 'Rabbit hole, "{rabbitHoleTitle}"',
+  /**
    * The link back to the main site. It stands on the step's screen at all times: beside the chapter's name
    * until the step is done, and on the done card from then on, as its main button, or as its second one
    * where the main button leads back to the step the reader came for. And it stands on the strip, on the
-   * wallet's own screens: once the step is done, and all along for a step that came from a chapter.
+   * wallet's own screens: once the step is done, and all along for a step that came from the main site.
    */
   back: 'Back to the chapter',
+  /**
+   * The same link, in the same three places, for a reader whose road began at a rabbit hole: it leads to that
+   * rabbit hole, and says so (backKey in screens/doit/view.ts). The main site's card in a rabbit hole quotes
+   * these words to its reader, as its card in a chapter quotes the words above. So a change of either label is
+   * a change to the main site's cards in the same piece of work.
+   */
+  backRabbitHole: 'Back to the rabbit hole',
   allSteps: 'All steps',
 
   // -- the parts of a step --
@@ -308,7 +351,7 @@ export const en = {
   /**
    * Under a link that leads to making a new wallet, for a reader who has one already: under the link to "Hold
    * some" (a step from the wallet's own list) and under "Create a practice wallet" (the first part of a step
-   * that came from a chapter). Then its link, to Home.
+   * that came from the main site). Then its link, to Home.
    */
   needHadOne: 'If you made one before, open or restore it on the home screen.',
   needHadOneLink: 'Go to the home screen',
@@ -619,7 +662,7 @@ export const es: Record<keyof typeof en, string> = {
   forgetWarn:
     'Cada marca y cada paso terminado se borra de lo que este sitio guarda en este navegador. Tu billetera y sus monedas no se tocan, y cada paso se puede volver a hacer.',
   forgetMarks:
-    'Si un capítulo del Recorrido muestra un paso como hecho, esa marca la guarda la página del capítulo, en el navegador que la muestra. La página del capítulo es del sitio principal de LearnBitcoin, no de este, así que olvidar tu progreso aquí deja la marca como está.',
+    'Si un capítulo del Recorrido o un tema a fondo muestra un paso como hecho, esa marca la guarda esa página, en el navegador que la muestra. La página es del sitio principal de LearnBitcoin, no de este, así que olvidar tu progreso aquí deja la marca como está.',
   forgetYes: 'Olvidarlo',
   forgetNo: 'Conservarlo',
   forgotten: 'Tu progreso de "Hazlo" se olvidó. Este sitio ya no guarda nada de él en este navegador.',
@@ -664,7 +707,20 @@ export const es: Record<keyof typeof en, string> = {
     'El capítulo {number} dice que todas las claves de la billetera salen de las 12 palabras. Aquí pasas a papel las palabras de esta billetera, y compruebas que el papel esté bien.',
   'lede_prove-the-backup':
     'Este es el ejercicio del capítulo {number}: quitar la billetera, y luego traerla de vuelta solo con el papel. Una billetera que vuelve con sus monedas muestra que el respaldo funciona.',
+  'ledeRabbitHole_hold-some':
+    'Aquí recibes algunas monedas para tener: monedas de práctica sin valor, en una red que funciona como Bitcoin.',
+  'ledeRabbitHole_pass-it-on':
+    'Aquí tocas Enviar tú, y dejas unas monedas de práctica en el fondo común para quien viene después de ti.',
+  'ledeRabbitHole_no-balances':
+    'Una billetera no tiene saldo, solo monedas. Aquí cuentas las tuyas, y lees lo que uno de tus pagos hizo con ellas.',
+  'ledeRabbitHole_the-seed':
+    'Todas las claves de la billetera salen de las 12 palabras. Aquí pasas a papel las palabras de esta billetera, y compruebas que el papel esté bien.',
+  'ledeRabbitHole_prove-the-backup':
+    'Este es el ejercicio del respaldo: quitar la billetera, y luego traerla de vuelta solo con el papel. Una billetera que vuelve con sus monedas muestra que el respaldo funciona.',
+  // "A fondo" is the main site's own name for its rabbit holes in Spanish, and "tema" its word for one of them.
+  rabbitHoleHeading: 'A fondo, "{rabbitHoleTitle}"',
   back: 'Volver al capítulo',
+  backRabbitHole: 'Volver al tema',
   allSteps: 'Todos los pasos',
 
   partsTitle: 'Las partes',

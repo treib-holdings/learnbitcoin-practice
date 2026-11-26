@@ -11,8 +11,20 @@
 import type { AppConfig, Lang } from '@learnbitcoin/practice-contract';
 import { fill, formatSats, slotNames } from '../../lib/format.ts';
 import { SIX_BLOCKS, type BlockedReason, type PartView, type StepView, type Waited, type WalletTrouble } from '../../lib/doit/judge.ts';
-import { cameFromChapter, ledBackTo, type Progress, type Read } from '../../lib/doit/progress.ts';
-import { STEP_DEFS, chapterSlots, nextStep, partCount, partDef, partKey, type Chapter, type Fact, type StepId } from '../../lib/doit/steps.ts';
+import { cameFromSite, ledBackTo, type Progress, type Read } from '../../lib/doit/progress.ts';
+import {
+  STEP_DEFS,
+  chapterSlots,
+  nextStep,
+  partCount,
+  partDef,
+  partKey,
+  rabbitHoleSlots,
+  type Chapter,
+  type Fact,
+  type RabbitHole,
+  type StepId,
+} from '../../lib/doit/steps.ts';
 import type { Route } from '../../lib/router.ts';
 import { strings } from '../../strings/index.ts';
 import type { GlossaryTerm } from '../read/read.ts';
@@ -95,9 +107,16 @@ export function asksPotCount(id: StepId, config: Pick<AppConfig, 'potCounts'>): 
 
 // -- a step's keys in the table -------------------------------------------------------
 
-/** The key of a step's lede. */
-export function ledeKey(id: StepId): DoitKey {
-  return `lede_${id}`;
+/**
+ * The key of a step's lede. For a reader whose road began at a rabbit hole
+ * (`fromRabbitHole`) it is the key of the lede that leaves out the sentence
+ * about the step's chapter, "ledeRabbitHole_<step>": that reader has not
+ * read the chapter, and came from another page. A step whose lede names no
+ * chapter has no second one, and keeps its lede for every reader.
+ */
+export function ledeKey(id: StepId, fromRabbitHole = false): DoitKey {
+  const alone = `ledeRabbitHole_${id}`;
+  return fromRabbitHole && Object.hasOwn(strings.doit.en, alone) ? (alone as DoitKey) : `lede_${id}`;
 }
 
 /** The key of the two or three sentences a done step says about what just happened. */
@@ -108,6 +127,27 @@ export function doneKey(id: StepId): DoitKey {
 /** A chapter's heading: the word for a chapter, its number and its title, as the string table arranges them. */
 export function chapterHeading(chapter: Chapter, lang: Lang): string {
   return withChapters(strings.doit[lang].chapterHeading, lang, chapter);
+}
+
+/**
+ * The line that names a rabbit hole, under the lede of a step whose reader
+ * came from it: the word for a rabbit hole and the page's title, as the
+ * string table arranges them. The title is the table's (rabbitHoleSlots in
+ * lib/doit/steps.ts): no sentence holds one as text.
+ */
+export function rabbitHoleHeading(hole: RabbitHole, lang: Lang): string {
+  return fillFrom(strings.doit[lang].rabbitHoleHeading, rabbitHoleSlots(lang, hole));
+}
+
+/**
+ * The key of the words on the link back to the main site: "Back to the
+ * chapter", or "Back to the rabbit hole" for a reader whose road began at a
+ * rabbit hole (`hole` is roadRabbitHole() in lib/doit/progress.ts, for the
+ * step the link is shown for). The words say where the link leads: its
+ * address is built from the same road (chapterLink in the same file).
+ */
+export function backKey(hole: RabbitHole | null): DoitKey {
+  return hole === null ? 'back' : 'backRabbitHole';
 }
 
 /**
@@ -286,7 +326,7 @@ const BACKUP: Action = { label: 'actBackup', route: { name: 'backup' } };
  * paper, behind a passkey, or the browser erased it): Home is where a wallet
  * is opened or restored. Said under a link that leads to making a new
  * wallet: the link to "Hold some", whose first part is "make one", and the
- * link to Create that a step from a chapter has at its first part.
+ * link to Create that a step from the main site has at its first part.
  */
 const HAD_ONE: Aside = { text: 'needHadOne', action: { label: 'needHadOneLink', route: { name: 'home' } } };
 
@@ -321,12 +361,13 @@ function drillWalletOut(note: Progress): boolean {
  * wallet's own piece.
  *
  * Where a wallet or coins are missing, the way on depends on how the reader
- * came to the step (cameFromChapter in lib/doit/progress.ts).
+ * came to the step (cameFromSite in lib/doit/progress.ts).
  *
- * A step that came from a chapter (the reader pressed its card, or a need
- * of another step sent them here on a road that began at a card) is never
- * sent to "Hold some". That reader came to do this one step, so the wallet
- * takes its own short road, and every stop on it leads back here:
+ * A step that came from the main site (the reader pressed its card, in a
+ * chapter or in a rabbit hole, or a need of another step sent them here on
+ * a road that began at a card) is never sent to "Hold some". That reader
+ * came to do this one step, so the wallet takes its own short road, and
+ * every stop on it leads back here:
  *
  *   no wallet, at the step's first part   Create, and under it the line for
  *                                         a reader who has a wallet already
@@ -352,8 +393,8 @@ export function needOf(id: StepId, part: number, reason: Exclude<BlockedReason, 
   const fact = partDef(id, part)?.on;
   const via = (step: StepId, otherwise: Action): NeedLink =>
     step !== id && !isDone(note, step) ? { kind: 'step', step } : { kind: 'screen', action: otherwise };
-  /** The reader came to do this step, from a chapter: no need of it leads through "Hold some". */
-  const direct = cameFromChapter(note, id);
+  /** The reader came to do this step, from the main site: no need of it leads through "Hold some". */
+  const direct = cameFromSite(note, id);
   switch (reason) {
     case 'storage':
       return { text: kept === 'newer' ? 'needNewer' : 'need_storage', more: null, link: null };
@@ -446,10 +487,11 @@ export interface WaysOn {
  *                      No "Next step": where this step has a next one, it
  *                      is the step the reader came for, and the main
  *                      button names it already.
- *   reached by card    the main button is the link back to the chapter.
- *                      No "Next step": the reader came from the chapter to
- *                      do this one step, reads on there, and meets the
- *                      next card where the chapter has it.
+ *   reached by card    the main button is the link back to the page of
+ *                      the card, a chapter or a rabbit hole. No "Next
+ *                      step": the reader came from that page to do this
+ *                      one step, reads on there, and meets the next card
+ *                      where the page has it.
  *   from the list      the link back to the chapter, then "Next step"
  *                      where the chapter has one.
  *
@@ -457,7 +499,7 @@ export interface WaysOn {
  * the detour is the later road (progress.ts says why).
  */
 export function waysOn(id: StepId, progress: Progress): WaysOn {
-  return { led: ledBackTo(progress, id), next: cameFromChapter(progress, id) ? null : nextStep(id) };
+  return { led: ledBackTo(progress, id), next: cameFromSite(progress, id) ? null : nextStep(id) };
 }
 
 // -- starting a step again --------------------------------------------------------------------

@@ -6,6 +6,12 @@
 // And the table of chapters in the same file. A chapter's number and its
 // title are written there and nowhere else, so no test here knows which
 // they are: the tests hold their shape, and that a sentence can take them.
+//
+// And the table of rabbit holes: the other pages of the main site that hold
+// a step's card. Their addresses and the steps they hold are written out
+// here a second time, on purpose: they are the pages the wallet will lead a
+// reader to, so a change to the list is a change somebody made in two
+// places. Their titles are in the table alone, as the chapters' are.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,6 +19,7 @@ import { test } from 'node:test';
 import { LANGS, STEPS } from '@learnbitcoin/practice-contract';
 import {
   CHAPTERS,
+  RABBIT_HOLES,
   STEP_DEFS,
   allSteps,
   chapterOf,
@@ -21,9 +28,12 @@ import {
   partCount,
   partDef,
   partKey,
+  rabbitHoleAt,
+  rabbitHolesOf,
   sendPart,
   stepDef,
   stepsOf,
+  waysBack,
   type Fact,
   type PartKind,
 } from '../src/lib/doit/steps.ts';
@@ -133,6 +143,100 @@ test('the three chapter pages, in both languages, as the main site has them', ()
   }
   // Every step of a chapter shares the chapter itself.
   for (const id of STEPS) assert.ok(CHAPTERS.includes(STEP_DEFS[id].chapter), id);
+});
+
+test('the rabbit holes that hold a step\'s card: four pages of the main site, two of them in Spanish too, each with the steps whose cards it holds', () => {
+  // The whole table, as the main site has its pages: the key is the last part of the English address.
+  assert.deepEqual(
+    RABBIT_HOLES.map((hole) => ({ key: hole.key, steps: [...hole.steps], path: { ...hole.path } })),
+    [
+      { key: 'bitcoin-faucet-2010', steps: ['hold-some'], path: { en: '/rabbit-hole/bitcoin-faucet-2010', es: '/es/a-fondo/faucet-de-bitcoin-2010' } },
+      { key: 'utxos', steps: ['no-balances'], path: { en: '/rabbit-hole/utxos', es: '/es/a-fondo/utxos' } },
+      { key: 'mempool', steps: ['waiting-room'], path: { en: '/rabbit-hole/mempool' } },
+      { key: 'seed-backup-strategies', steps: ['the-seed', 'prove-the-backup'], path: { en: '/rabbit-hole/seed-backup-strategies' } },
+    ],
+  );
+  const everyPath: string[] = [];
+  for (const hole of RABBIT_HOLES) {
+    // The key is the page's English slug, and no two rows share one.
+    assert.equal(hole.path.en, `/rabbit-hole/${hole.key}`, hole.key);
+    // It holds a card for one step at the least, each of them one of the six, none twice, in the contract's order.
+    assert.ok(hole.steps.length >= 1, hole.key);
+    assert.deepEqual([...hole.steps], STEPS.filter((id) => hole.steps.includes(id)), hole.key);
+    // English always; another language only where the main site has the page. No language but the contract's.
+    for (const lang of Object.keys(hole.path)) assert.ok((LANGS as readonly string[]).includes(lang), `${hole.key}: ${lang}`);
+    for (const lang of LANGS) {
+      const path = hole.path[lang];
+      if (path === undefined) continue;
+      // A plain path, as the main site writes its own addresses: no slash at its end.
+      assert.match(path, /^(\/[a-z0-9]+(-[a-z0-9]+)*)+$/, path);
+      assert.equal(path.startsWith('/es/'), lang === 'es', path);
+      assert.ok(path.startsWith(lang === 'en' ? '/rabbit-hole/' : '/es/a-fondo/'), path);
+      everyPath.push(path);
+    }
+  }
+  assert.equal(new Set(RABBIT_HOLES.map((hole) => hole.key)).size, RABBIT_HOLES.length);
+  // No page twice, and none of them a chapter's page.
+  assert.equal(new Set(everyPath).size, everyPath.length);
+  assert.equal(everyPath.length, 6, 'four English pages and two Spanish ones');
+  const chapterPaths = CHAPTERS.flatMap((chapter) => Object.values(chapter.path));
+  for (const path of everyPath) assert.ok(!chapterPaths.includes(path), path);
+
+  // Which rabbit holes hold a step's card. "Pass it on" has none.
+  assert.deepEqual(
+    STEPS.map((id) => [id, rabbitHolesOf(id).map((hole) => hole.key)]),
+    [
+      ['hold-some', ['bitcoin-faucet-2010']],
+      ['pass-it-on', []],
+      ['no-balances', ['utxos']],
+      ['waiting-room', ['mempool']],
+      ['the-seed', ['seed-backup-strategies']],
+      ['prove-the-backup', ['seed-backup-strategies']],
+    ],
+  );
+  for (const id of STEPS) for (const hole of rabbitHolesOf(id)) assert.ok(RABBIT_HOLES.includes(hole), `${id}: a row of the table itself`);
+});
+
+test('every way back there is for a step: the two pages of its chapter, then the pages of the rabbit holes that hold its card', () => {
+  // Written out, and not worked out: these are the pages the wallet will lead a reader to, and the list the
+  // build publishes for the main site (test/doit-pages.test.ts holds that file to this function).
+  assert.deepEqual(
+    Object.fromEntries(STEPS.map((id) => [id, waysBack(id)])),
+    {
+      'hold-some': ['/journey/what-bitcoin-actually-is', '/es/recorrido/que-es-bitcoin-en-realidad', '/rabbit-hole/bitcoin-faucet-2010', '/es/a-fondo/faucet-de-bitcoin-2010'],
+      'pass-it-on': ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin'],
+      'no-balances': ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin', '/rabbit-hole/utxos', '/es/a-fondo/utxos'],
+      'waiting-room': ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin', '/rabbit-hole/mempool'],
+      'the-seed': ['/journey/be-your-own-bank', '/es/recorrido/se-tu-propio-banco', '/rabbit-hole/seed-backup-strategies'],
+      'prove-the-backup': ['/journey/be-your-own-bank', '/es/recorrido/se-tu-propio-banco', '/rabbit-hole/seed-backup-strategies'],
+    },
+  );
+  for (const id of STEPS) {
+    const ways = waysBack(id);
+    // The chapter's two pages come first, as they always were; no page twice; a fresh list each time.
+    assert.deepEqual(ways.slice(0, 2), [STEP_DEFS[id].chapter.path.en, STEP_DEFS[id].chapter.path.es], id);
+    assert.equal(new Set(ways).size, ways.length, id);
+    assert.ok(ways.length >= 2 && ways.length <= 4, id);
+    assert.notEqual(waysBack(id), waysBack(id));
+    // Which of them is a rabbit hole's page, and which rabbit hole: the chapter's pages are none.
+    for (const path of ways.slice(0, 2)) assert.equal(rabbitHoleAt(id, path), null, `${id}: ${path}`);
+    for (const path of ways.slice(2)) {
+      const hole = rabbitHoleAt(id, path);
+      assert.ok(hole !== null && hole.steps.includes(id) && Object.values(hole.path).includes(path), `${id}: ${path}`);
+    }
+    // A rabbit hole's page is one only for a step whose card it holds, and only character for character.
+    for (const hole of RABBIT_HOLES) {
+      for (const path of Object.values(hole.path)) {
+        assert.equal(rabbitHoleAt(id, path), hole.steps.includes(id) ? hole : null, `${id}: ${path}`);
+        for (const other of [`${path}/`, path.toUpperCase(), ` ${path}`, `${path}?x=1`, `https://www.learnbitcoin.com${path}`]) assert.equal(rabbitHoleAt(id, other), null, `${id}: ${other}`);
+      }
+    }
+    assert.equal(rabbitHoleAt(id, ''), null);
+    assert.equal(rabbitHoleAt(id, '/rabbit-hole'), null);
+  }
+  // The Spanish form of a page that the table has in English only is no way back, for any step: the wallet makes no address up.
+  const all = STEPS.flatMap((id) => waysBack(id));
+  for (const made of ['/es/a-fondo/mempool', '/es/a-fondo/seed-backup-strategies', '/es/rabbit-hole/mempool', '/es/a-fondo/estrategias-de-respaldo']) assert.ok(!all.includes(made), made);
 });
 
 test('each part: its kind, and the one fact it rests on', () => {

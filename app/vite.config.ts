@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
+import { doItPages } from './build/do-it-pages.ts';
 
 // Where /api/ and /p/ go while developing: the local server that "pnpm dev"
 // starts on this port. It runs the Worker's own handlers in front of a
@@ -65,7 +66,8 @@ function aboutText(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), svelte(), aboutText()],
+  // doItPages(): the ways back the wallet takes, published as do-it-pages.json for the main site's deploy to read (build/do-it-pages.ts).
+  plugins: [tailwindcss(), svelte(), aboutText(), doItPages()],
   build: {
     // The page's security policy has no "data:" source, so no file may be
     // folded into the CSS or JS as a data: URL.

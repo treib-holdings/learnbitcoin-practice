@@ -27,7 +27,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -138,12 +138,12 @@ test('the comment on the step a reader came for says when that field is written,
   const to = text.indexOf('  keepNoteCameFor:');
   assert.ok(from > 0 && to > from, 'the comment stands straight above its sentence');
   const said = text.slice(from, to).replace(/\n {2}\/\/ ?/g, ' ').replace(/^\s*\/\/ /, '').trim();
-  assert.match(said, /It is written when a step that is under way sends the reader to another step and the reader presses that link \(a tap or a click, the middle button, or the browser's own menu on the link, whether or not they then follow it\), if the step that sends them was itself reached from a chapter\./);
-  assert.match(said, /A step counts as reached from a chapter when its note holds a way back, or a step that it was sent from in turn and that is not done\./);
+  assert.match(said, /It is written when a step that is under way sends the reader to another step and the reader presses that link \(a tap or a click, the middle button, or the browser's own menu on the link, whether or not they then follow it\), if the step that sends them was itself reached from the main site\./);
+  assert.match(said, /A step counts as reached from the main site when its note holds a way back, or a step that it was sent from in turn and that is not done\./);
   assert.match(said, /The note keeps a step's way back from the first press of its card in this browser until the progress is forgotten\./);
   assert.match(said, /So the field is also written on a later day, for a reader who opens from the wallet's own list a step whose card they once pressed here\./);
   assert.match(said, /It holds one of the six step IDs and nothing else, never the step's own, and it is taken out by the write that finishes the step it names\./);
-  assert.match(said, /A later press takes it out sooner: the step's own card, or a link from a step that was not reached from a chapter, when the field names another step than that one\.$/);
+  assert.match(said, /A later press takes it out sooner: the step's own card, or a link from a step that was not reached from the main site, when the field names another step than that one\.$/);
   // What it said before, and what is not so: "never" for a reader who opened a step from the wallet's own list.
   assert.doesNotMatch(text, /never for a reader who opened a step from the wallet's own\s+(\/\/ )?list/);
   assert.doesNotMatch(text, /Written only on a road that began at a chapter's card/);
@@ -166,7 +166,7 @@ test('the comment on the step a reader came for says when that field is written,
   assert.equal(press(listed).steps['pass-it-on'], undefined);
   // Only a step that is under way sends anybody: one that was never opened, or is done, writes nothing.
   assert.equal(press(emptyProgress()).steps['pass-it-on'], undefined);
-  // A step that was itself sent from a step that is not done counts as reached from a chapter, with no way back of its own.
+  // A step that was itself sent from a step that is not done counts as reached from the main site, with no way back of its own.
   const chained: Progress = { v: 1, following: null, steps: { 'no-balances': { started: true, from: card }, 'pass-it-on': { started: true, cameFor: 'no-balances' } } };
   assert.deepEqual(applyChange(chained, { kind: 'detour', step: 'hold-some', cameFor: 'pass-it-on' }).steps['hold-some'], { cameFor: 'pass-it-on' });
   // Never the step's own ID, and nothing that is not one of the six.
@@ -179,7 +179,7 @@ test('the comment on the step a reader came for says when that field is written,
   // Sooner, by the step's own card ...
   const own = applyChange(press(later), { kind: 'open', step: 'pass-it-on', at: AT + 3 * DAY, from: STEP_DEFS['pass-it-on'].chapter.path.en });
   assert.equal(own.steps['pass-it-on']?.cameFor, undefined);
-  // ... and by a link from a step that was not reached from a chapter, when the field names another step.
+  // ... and by a link from a step that was not reached from the main site, when the field names another step.
   const stray: Progress = { v: 1, following: null, steps: { 'hold-some': { cameFor: 'pass-it-on' }, 'pass-it-on': { started: true }, 'the-seed': { started: true } } };
   assert.equal(applyChange(stray, { kind: 'detour', step: 'hold-some', cameFor: 'the-seed' }).steps['hold-some'], undefined);
   // When the field names that very step, the press leaves it.
@@ -198,7 +198,7 @@ test('the build ships the table as about.txt behind a byte order mark, read as b
     config,
     /function aboutText\(\): Plugin \{\s*let root = '';\s*return \{\s*name: 'practice-about-text',\s*apply: 'build',\s*configResolved\(config\) \{\s*root = config\.root;\s*\},\s*generateBundle\(\) \{\s*(\/\/[^\n]*\n\s*)*this\.emitFile\(\{ type: 'asset', fileName: ABOUT_FILE, source: Buffer\.concat\(\[UTF8_MARK, readFileSync\(join\(root, ABOUT_SOURCE\)\)\]\) \}\);\s*\},\s*\};\s*\}/,
   );
-  assert.match(config, /plugins: \[tailwindcss\(\), svelte\(\), aboutText\(\)\],/);
+  assert.match(config, /plugins: \[tailwindcss\(\), svelte\(\), aboutText\(\), doItPages\(\)\],/);
   // Nothing reads the text on the way: no encoding is named, and nothing is replaced or trimmed.
   const plugin = config.slice(config.indexOf('function aboutText()'), config.indexOf('export default defineConfig'));
   assert.doesNotMatch(plugin, /'utf-?8'|\.toString\(|\.replace\(|\.trim\(|TextDecoder/);
@@ -257,7 +257,7 @@ test('the dist guard passes the build as it is, and fails it without about.txt, 
     cpSync(DIST, copy, { recursive: true });
     const whole = guard(copy);
     assert.equal(whole.code, 0, whole.said);
-    assert.match(whole.said, /^ok: .* passes the dist guard \(1 script file, 1 stylesheet, nothing inline, _headers, licenses\.md, about\.txt, the share picture\)\s*$/);
+    assert.match(whole.said, /^ok: .* passes the dist guard \(1 script file, 1 stylesheet, nothing inline, _headers, licenses\.md, about\.txt, the share picture, the list of ways back\)\s*$/);
 
     // One byte changed behind the mark, anywhere: an older copy of the table is not the table.
     const changed = Buffer.from(bytes);
@@ -309,7 +309,9 @@ test('the dist guard passes the build as it is, and fails it without about.txt, 
 
 test('the dist guard fails a table that starts with a byte order mark of its own: its copy would be the mark and then the table, with two marks in front', { skip: built ? false : NO_BUILD }, () => {
   // The guard takes the table from beside its own script. So this runs a copy of the script in a folder
-  // laid out as the app's: the script, the headers file, the build, and a table that the test writes.
+  // laid out as the app's: the script, the headers file, the build, and a table that the test writes. The
+  // guard also makes the list of ways back from the app's own table of pages (build/do-it-pages.ts), so the
+  // folder holds those two files as they are, and the app's packages by a link: nothing of them is changed.
   const app = mkdtempSync(join(tmpdir(), 'practice-about-app-'));
   const table = join(app, 'src', 'strings', 'about.ts');
   const guard = (): { code: number | null; said: string } => {
@@ -319,9 +321,11 @@ test('the dist guard fails a table that starts with a byte order mark of its own
   const OWN_MARK = /src\/strings\/about\.ts starts with a byte order mark of its own: the build puts the one mark in front of its copy, and about\.txt would start with two/;
   const OTHER = /about\.txt does not start with a byte order mark|about\.txt differs from src\/strings\/about\.ts/;
   try {
-    for (const folder of ['scripts', 'public', join('src', 'strings')]) mkdirSync(join(app, folder), { recursive: true });
+    for (const folder of ['scripts', 'public', 'build', join('src', 'strings'), join('src', 'lib', 'doit')]) mkdirSync(join(app, folder), { recursive: true });
     cpSync(GUARD, join(app, 'scripts', 'check-dist.mjs'));
     cpSync(fileURLToPath(new URL('../public/_headers', import.meta.url)), join(app, 'public', '_headers'));
+    for (const file of [join('build', 'do-it-pages.ts'), join('src', 'lib', 'doit', 'steps.ts')]) cpSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), join(app, file));
+    symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(app, 'node_modules'), 'dir');
     cpSync(DIST, join(app, 'dist'), { recursive: true });
     // The table as the repository has it: the copy of the script passes the build, as the script itself does.
     writeFileSync(table, bytes);

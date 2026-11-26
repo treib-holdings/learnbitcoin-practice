@@ -6,9 +6,11 @@
 // file says what the steps are: which chapter a step belongs to, and for
 // every part what kind of proof it takes and the one fact it rests on. It
 // also holds the table of chapters, the one place in the repository where a
-// chapter's number and its title are written. It decides nothing. judge.ts
-// reads a fact off the wallet, advance.ts notices the moment one comes true,
-// and the screens say it all in words.
+// chapter's number and its title are written, and the table of rabbit
+// holes: the other pages of the main site that hold a step's card, and the
+// one place where a rabbit hole's title is written. It decides nothing.
+// judge.ts reads a fact off the wallet, advance.ts notices the moment one
+// comes true, and the screens say it all in words.
 //
 // The four kinds of part:
 //
@@ -24,7 +26,7 @@
 // Plain data with no Svelte and no browser objects in it, so "node --test"
 // reads it as it is.
 
-import { STEPS, type Lang, type StepId } from '@learnbitcoin/practice-contract';
+import { LANGS, STEPS, type Lang, type StepId } from '@learnbitcoin/practice-contract';
 
 export { STEPS };
 export type { StepId };
@@ -93,9 +95,10 @@ export interface Chapter {
   /**
    * The page's path on the main site, by language, as the main site itself
    * writes its address: with no slash at the end. For a step of this
-   * chapter these two paths are the only ways back there are (validFrom in
-   * progress.ts): a "from" in a step's address counts only when it is one
-   * of them, character for character.
+   * chapter these two paths are ways back (validFrom in progress.ts): a
+   * "from" in a step's address counts only when it is one of them, or the
+   * page of a rabbit hole that holds the step's card (the table of rabbit
+   * holes, below), character for character.
    */
   path: Readonly<Record<Lang, string>>;
 }
@@ -189,6 +192,159 @@ export function chapterSlots(lang: Lang, own?: Chapter): Record<string, string> 
     slots.title = row.title[lang];
   }
   return slots;
+}
+
+// -- the rabbit holes ---------------------------------------------------------
+//
+// A rabbit hole is one of the main site's deeper pages. A few of them hold
+// the card of a step, as the step's own chapter does: the reader presses
+// the card there, does the step here, and is led back to that page.
+//
+// THE TABLE of them. A row is one such page: the steps it holds a card for,
+// its address in each language the main site has it in, and its title in
+// those languages. For those steps, and for no other, the page's addresses
+// are ways back (validFrom in progress.ts), beside the two pages of the
+// step's own chapter. A rabbit hole's title is written here, and nowhere
+// else in the repository: no string table, no screen, no test and no
+// scenario holds one.
+//
+// The list is closed on purpose. A page of the main site that has no row is
+// no way back, whatever stands on it: the wallet sends a reader only to a
+// page it lists, character for character. So a new page with a card is a
+// new row here first, and a deploy of this wallet, before the main site
+// shows the card. The main site keeps its own copy of the rows
+// (DO_IT_RABBIT_HOLES in src/lib/do-it.mjs of its repository), and its
+// deploy holds every card it is about to publish against the list this
+// wallet publishes from the rows below (/do-it-pages.json, which the build
+// writes: build/do-it-pages.ts). A row changes in both places, here first.
+//
+// In this repository a row is written out in four more places, each on
+// purpose, so that a page joins or leaves the list by a change somebody
+// meant: the live check's own copy of the list (WAYS_BACK in
+// tools/live-check/live-check.ts), and the lists of three tests
+// (test/doit-steps.test.ts, test/doit-progress.test.ts and
+// test/doit-pages.test.ts). Each of them fails until it agrees.
+
+/**
+ * What the code knows a rabbit hole by: the last part of its English address
+ * on the main site, which is also what the main site's copy of the table
+ * calls it. A key is never shown.
+ */
+export type RabbitHoleKey = 'bitcoin-faucet-2010' | 'utxos' | 'mempool' | 'seed-backup-strategies';
+
+/**
+ * One thing for each language the main site has a page in: English always,
+ * and another language only where the main site has the page in it.
+ */
+type ByPage<T> = Readonly<{ en: T } & Partial<Record<Lang, T>>>;
+
+/**
+ * A rabbit hole that holds a step's card, as the code sees it. Its title is
+ * not part of this type on purpose: it is for showing only, and a sentence
+ * takes it from rabbitHoleSlots().
+ */
+export interface RabbitHole {
+  key: RabbitHoleKey;
+  /** The steps the page holds a card for, in the contract's order. */
+  steps: readonly StepId[];
+  /**
+   * The page's path on the main site, by language, as the main site itself
+   * writes its address: with no slash at the end. A language with no path
+   * here has no page of this rabbit hole on the main site, and the wallet
+   * makes none up: in that language the page is no way back.
+   */
+  path: ByPage<string>;
+}
+
+/** A row of the table: a rabbit hole with what a reader is shown of it. Not exported: rabbitHoleSlots() alone reads the title. */
+interface RabbitHoleRow extends RabbitHole {
+  /**
+   * Its title, for each language it has a path in: the page's short name,
+   * which is the main site's title of the page up to its colon, where it
+   * has one. Written in the string tables' alphabet, as a chapter's title is.
+   */
+  title: ByPage<string>;
+}
+
+/** The rows, in the order of the steps whose cards they hold. */
+const HOLES: readonly RabbitHoleRow[] = [
+  {
+    key: 'bitcoin-faucet-2010',
+    steps: ['hold-some'],
+    title: { en: 'The Bitcoin Faucet', es: 'El faucet de Bitcoin' },
+    path: { en: '/rabbit-hole/bitcoin-faucet-2010', es: '/es/a-fondo/faucet-de-bitcoin-2010' },
+  },
+  {
+    key: 'utxos',
+    steps: ['no-balances'],
+    title: { en: 'UTXOs', es: 'UTXOs' },
+    path: { en: '/rabbit-hole/utxos', es: '/es/a-fondo/utxos' },
+  },
+  {
+    key: 'mempool',
+    steps: ['waiting-room'],
+    title: { en: 'The Mempool' },
+    path: { en: '/rabbit-hole/mempool' },
+  },
+  {
+    key: 'seed-backup-strategies',
+    steps: ['the-seed', 'prove-the-backup'],
+    title: { en: 'Seed Backup Strategies' },
+    path: { en: '/rabbit-hole/seed-backup-strategies' },
+  },
+];
+
+/** The rabbit holes that hold a step's card, in the order of the table. */
+export const RABBIT_HOLES: readonly RabbitHole[] = HOLES;
+
+/** The rabbit holes that hold the card of one step, in the order of the table. */
+export function rabbitHolesOf(id: StepId): RabbitHole[] {
+  return HOLES.filter((hole) => hole.steps.includes(id));
+}
+
+/** A rabbit hole's paths, in the order of the contract's languages: one for each language it has a page in. */
+function pathsOf(hole: RabbitHole): string[] {
+  const paths: string[] = [];
+  for (const lang of LANGS) {
+    const path = hole.path[lang];
+    if (path !== undefined) paths.push(path);
+  }
+  return paths;
+}
+
+/**
+ * Every way back there is for a step: the pages of the main site that hold
+ * its card, as paths. First the two pages of its own chapter, then the
+ * pages of each rabbit hole that the table lists for it. This is the one
+ * list that validFrom() in progress.ts checks a "from" against, and the one
+ * the build publishes as /do-it-pages.json: so what is published is what
+ * the wallet takes, and nothing else.
+ */
+export function waysBack(id: StepId): string[] {
+  const chapter = STEP_DEFS[id].chapter.path;
+  return [...LANGS.map((lang) => chapter[lang]), ...rabbitHolesOf(id).flatMap(pathsOf)];
+}
+
+/**
+ * The rabbit hole whose page a way back of a step is, or null: for one of
+ * the two pages of the step's chapter, and for any path that is no way back
+ * of this step at all. `path` is read character for character.
+ */
+export function rabbitHoleAt(id: StepId, path: string): RabbitHole | null {
+  return rabbitHolesOf(id).find((hole) => pathsOf(hole).includes(path)) ?? null;
+}
+
+/**
+ * What a sentence may take from the table to name a rabbit hole, in one
+ * language: "rabbitHoleTitle". It is the title of the page in that language
+ * or, where the main site has no page of the rabbit hole in it, the title
+ * of the English page: a reader of the Spanish wallet who came from a page
+ * that exists in English only is shown the name that page has. This is the
+ * one function that reads a rabbit hole's title.
+ */
+export function rabbitHoleSlots(lang: Lang, hole: RabbitHole): Record<string, string> {
+  const row = HOLES.find((each) => each.key === hole.key);
+  return row === undefined ? {} : { rabbitHoleTitle: row.title[lang] ?? row.title.en };
 }
 
 // -- the steps ----------------------------------------------------------------

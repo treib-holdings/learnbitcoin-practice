@@ -102,7 +102,7 @@ export interface Runner {
    * open (the same screen in the other language) changes nothing. `search`
    * is the address's query string: a step's screen reads the way back to
    * the main site from it ("?from=<path>"), and takes it only when it is
-   * one of the two pages of the step's own chapter.
+   * one of the pages that hold the step's card (validFrom in progress.ts).
    */
   watch(route: Route, search: string): void;
   /** Something the world is made of has changed: what the wallet publishes, or the stored note (another tab wrote it). */
@@ -116,8 +116,8 @@ export interface Runner {
   /**
    * The link of a need that leads to another step was pressed: `to` is the
    * step it leads to, `cameFor` the step whose need it is. The note of `to`
-   * then names `cameFor`, if the reader came to that step from a chapter
-   * (the change "detour" in progress.ts says when). Nothing is counted.
+   * then names `cameFor`, if the reader came to that step from the main
+   * site (the change "detour" in progress.ts says when). Nothing is counted.
    */
   detour(to: StepId, cameFor: StepId): void;
   /** "Stop following", and the strip closed. */

@@ -18,18 +18,20 @@
   // The ways on depend on how the reader came to the step, which the note
   // says (waysOn in view.ts):
   //
-  //   by the step's card in its chapter
-  //       The main button is the link back to the chapter, and there is no
-  //       "Next step": the reader came from the chapter to do this one
-  //       thing, reads on there, and meets the next card where the chapter
-  //       has it.
+  //   by the step's card, in its chapter or in a rabbit hole
+  //       The main button is the link back to the page of that card, and
+  //       there is no "Next step": the reader came from that page to do
+  //       this one thing, reads on there, and meets the next card where the
+  //       page has it. For a reader from a rabbit hole the button says
+  //       "Back to the rabbit hole".
   //   sent here by a need of another step, which is not done yet
   //       The main button leads back to that step, by name: it is the step
-  //       the reader came for. The link back to the chapter is second, and
-  //       leads to the chapter the reader left. On every road this version
-  //       of the page writes that is this step's own chapter: a step that
-  //       came from a chapter sends its reader to another step only inside
-  //       one chapter. Under a note that an earlier version wrote it can be
+  //       the reader came for. The link back to the main site is second,
+  //       and leads to the page the reader left: a chapter, or a rabbit
+  //       hole. Where that page is a chapter, it is this step's own on
+  //       every road this version of the page writes: a step that came from
+  //       the main site sends its reader to another step only inside one
+  //       chapter. Under a note that an earlier version wrote it can be
   //       another one: that version sent a reader with no wallet or no
   //       coins to "Hold some" (the bitcoin chapter) from a step of the
   //       payment chapter or the keys chapter.
@@ -39,12 +41,14 @@
   //       chapter's last step has not read the next chapter yet.
   //
   // The address of the link back is built from the whole note (chapterLink
-  // in lib/doit/progress.ts). Where it leads to this step's own chapter it
-  // ends "#done=" and then this step and the other done steps of the
-  // chapter, which the chapter's page marks as done. Where it leads to
-  // another chapter (the second case above, for a "Hold some" whose note
-  // an earlier version wrote) it ends with the card the reader pressed
-  // there, and marks nothing.
+  // in lib/doit/progress.ts). Where it leads to a page that holds this
+  // step's card (its own chapter, or a rabbit hole that the table lists for
+  // it) it ends "#done=" and then this step and the other done steps that
+  // have a card on that page, which the page marks as done. Where it leads
+  // to a page with no card for this step, it ends with the card the reader
+  // pressed there, and marks nothing: in the second case above, for "Pass
+  // it on" when a rabbit hole's card of "There are no balances" sent the
+  // reader to it, and for a "Hold some" whose note an earlier version wrote.
   //
   // Four steps add something of their own:
   //
@@ -113,7 +117,7 @@
   import TextLink from '../../components/TextLink.svelte';
   import { useDoit } from '../../lib/doit/doit-context.ts';
   import { coinInBlock, seedWallet } from '../../lib/doit/judge.ts';
-  import { chapterLink } from '../../lib/doit/progress.ts';
+  import { chapterLink, roadRabbitHole } from '../../lib/doit/progress.ts';
   import { stepDef, type StepId } from '../../lib/doit/steps.ts';
   import { fill, formatDate, formatSats } from '../../lib/format.ts';
   import { router } from '../../lib/router.svelte.ts';
@@ -122,7 +126,7 @@
   import { explorerTxUrl } from '../read/read.ts';
   import AskWords from './AskWords.svelte';
   import Sentence from './Sentence.svelte';
-  import { asksPotCount, doneKey, waysOn } from './view.ts';
+  import { asksPotCount, backKey, doneKey, waysOn } from './view.ts';
 
   interface Props {
     id: StepId;
@@ -140,8 +144,10 @@
 
   let note = $derived(doit.progress.steps[id]);
   let day = $derived(note?.doneAt === undefined ? '' : fill(t.doneOn, { date: formatDate(note.doneAt / 1000, lang) }));
-  /** The link back to the chapter: built from the whole note. Null when no link can be built from the settings. */
+  /** The link back to the main site: built from the whole note. Null when no link can be built from the settings. */
   let back = $derived(chapterLink(wallet.config.siteUrl, id, lang, doit.progress));
+  /** The rabbit hole that link leads to, for a reader whose road began at one: the button's words then say so. */
+  let hole = $derived(roadRabbitHole(doit.progress, id));
   /** The step this one leads back to, when a need of that step sent the reader here; and the next step, for a reader from the list. */
   let ways = $derived(waysOn(id, doit.progress));
 
@@ -251,14 +257,14 @@
 
     <!-- One group: on a phone the buttons stand one under the other, at one width. One of them is the main
          button: the way back to the step the reader came for, where a need of that step sent them here, and
-         the link back to the chapter otherwise. The group has a hook of its own: when the step ends while its
-         screen is open, the screen brings these buttons into the window (StepBody.svelte). -->
+         the link back to the main site otherwise. The group has a hook of its own: when the step ends while
+         its screen is open, the screen brings these buttons into the window (StepBody.svelte). -->
     <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-testid="step-ways">
       {#if ways.led !== null}
         <BackToStep step={ways.led} data-testid="step-led" />
       {/if}
       {#if back !== null}
-        <ChapterLink look={ways.led === null ? 'primary' : 'secondary'} class="w-full sm:w-auto" href={back} data-testid="step-back">{t.back}</ChapterLink>
+        <ChapterLink look={ways.led === null ? 'primary' : 'secondary'} class="w-full sm:w-auto" href={back} data-testid="step-back">{t[backKey(hole)]}</ChapterLink>
       {/if}
       {#if ways.next !== null}
         <Button class="w-full sm:w-auto" href={router.link({ name: 'step', id: ways.next })} data-testid="step-next">

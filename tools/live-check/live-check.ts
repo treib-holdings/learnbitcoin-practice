@@ -70,6 +70,22 @@
 // is held to the mark. A header that names two types names no one kind,
 // and fails. A host that has no such file answers with the app's page, as
 // "text/html": that fails the kind, the mark and the text.
+//
+// A second file is held to what it says: /do-it-pages.json, the list of
+// ways back. For each "Do it" step it names the pages of the main site that
+// the wallet leads a reader back to: the two pages of the step's chapter,
+// and the rabbit holes that hold the step's card. The main site's deploy
+// reads that file from the live wallet before it publishes a card, so a
+// wrong list there does harm on another site: a page too many, and a card
+// goes out whose way back the wallet ignores. The list is written out
+// below a second time, on purpose, as the policy is: a page joins or leaves
+// it by a change in two places (the app's table, app/src/lib/doit/steps.ts,
+// and here), and this check fails until both agree and the deployed site
+// serves the result. The file must come as JSON, with no byte order mark in
+// front, and hold version 1 and exactly those pages for exactly those
+// steps. The order of the pages in a step's list is held to nothing: it
+// carries no meaning. A host that has no such file answers with the app's
+// page, as "text/html": that fails the kind and the list.
 
 import { readFileSync } from 'node:fs';
 
@@ -114,6 +130,30 @@ const ABOUT_PATH = '/about.txt';
  * top of this file says why).
  */
 const ABOUT_KIND = 'text/plain';
+
+/** The list of ways back as a file of the site: what the main site's deploy asks the wallet for (app/build/do-it-pages.ts). */
+const PAGES_PATH = '/do-it-pages.json';
+
+/** The kind of file it must come as. What stands behind the kind in the header is held to nothing: the file is plain ASCII. */
+const PAGES_KIND = 'application/json';
+
+/** The version of the list's shape that this check knows. */
+const PAGES_VERSION = 1;
+
+/**
+ * The ways back the wallet takes, step by step, exactly: for each of the six steps the two pages of its
+ * chapter on the main site, English and Spanish, and then the pages of the rabbit holes that hold its card.
+ * Written out by hand, since this script imports nothing from the rest of the repository: so only a test can
+ * hold it to the app's own table, and e2e/test/live-check.test.ts does.
+ */
+export const WAYS_BACK: Readonly<Record<string, readonly string[]>> = {
+  'hold-some': ['/journey/what-bitcoin-actually-is', '/es/recorrido/que-es-bitcoin-en-realidad', '/rabbit-hole/bitcoin-faucet-2010', '/es/a-fondo/faucet-de-bitcoin-2010'],
+  'pass-it-on': ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin'],
+  'no-balances': ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin', '/rabbit-hole/utxos', '/es/a-fondo/utxos'],
+  'waiting-room': ['/journey/how-bitcoin-works', '/es/recorrido/como-funciona-bitcoin', '/rabbit-hole/mempool'],
+  'the-seed': ['/journey/be-your-own-bank', '/es/recorrido/se-tu-propio-banco', '/rabbit-hole/seed-backup-strategies'],
+  'prove-the-backup': ['/journey/be-your-own-bank', '/es/recorrido/se-tu-propio-banco', '/rabbit-hole/seed-backup-strategies'],
+};
 
 /**
  * The keys of GET /api/config, and the kind of value each holds (contract/src/index.ts, AppConfig). The list is
@@ -359,6 +399,46 @@ function kindOf(type: string | null): string | null {
   return type.split(';')[0]!.replace(/^[ \t]+|[ \t]+$/g, '').toLowerCase();
 }
 
+/**
+ * What is wrong with a body as the list of ways back, in words, or null when it is the list: JSON with no byte
+ * order mark in front, version 1, and for exactly the steps of WAYS_BACK exactly their pages, each once, in
+ * any order. Everything that is wrong is said, not only the first thing.
+ */
+export function waysBackProblem(body: string, marked: boolean): string | null {
+  if (marked) return 'the file starts with a byte order mark (the bytes EF BB BF): a program that reads it as JSON is stopped by the mark';
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return `it is not JSON: it begins ${JSON.stringify(body.slice(0, 60))}`;
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'the JSON is not an object';
+  const { version, steps } = value as { version?: unknown; steps?: unknown };
+  const wrong: string[] = [];
+  if (version !== PAGES_VERSION) wrong.push(`"version" is ${JSON.stringify(version)}, expected ${PAGES_VERSION}`);
+  if (typeof steps !== 'object' || steps === null || Array.isArray(steps)) return [...wrong, 'there is no "steps" object'].join('; ');
+  const came = steps as Record<string, unknown>;
+  for (const id of Object.keys(WAYS_BACK)) if (!Object.hasOwn(came, id)) wrong.push(`the step "${id}" is missing`);
+  for (const [id, ways] of Object.entries(came)) {
+    const expected = WAYS_BACK[id];
+    if (!Object.hasOwn(WAYS_BACK, id) || expected === undefined) {
+      wrong.push(`"${id}" is no step this script knows`);
+      continue;
+    }
+    if (!Array.isArray(ways) || ways.some((way) => typeof way !== 'string')) {
+      wrong.push(`"${id}" does not hold a list of paths`);
+      continue;
+    }
+    const paths = ways as string[];
+    const extra = paths.filter((path) => !expected.includes(path));
+    const missing = expected.filter((path) => !paths.includes(path));
+    if (extra.length > 0) wrong.push(`"${id}" lists ${extra.join(', ')}, which this script does not`);
+    if (missing.length > 0) wrong.push(`"${id}" does not list ${missing.join(', ')}`);
+    if (new Set(paths).size !== paths.length) wrong.push(`"${id}" lists a page twice`);
+  }
+  return wrong.length === 0 ? null : wrong.join('; ');
+}
+
 interface Got {
   status: number;
   headers: Headers;
@@ -474,6 +554,19 @@ export async function liveCheck(base: string, expect: Expectations): Promise<Che
     // It is a file of the app like any other: the headers the file gives its path, and never listed.
     for (const [name, value] of expectedHeaders(expect, ABOUT_PATH)) header(aboutLabel, got, name, value);
     header(`${aboutLabel} (must not be listed)`, got, 'x-robots-tag', 'noindex');
+  });
+  // The list of ways back, which the main site's deploy reads before it publishes a "Do it" card. The file
+  // itself, not the app's page: so it must come as JSON. And it must say what this script says the wallet
+  // takes, step by step and page by page (the top of this file says why).
+  const pagesLabel = `GET ${PAGES_PATH}`;
+  await on(pagesLabel, PAGES_PATH, undefined, (got) => {
+    const type = got.headers.get('content-type');
+    check(`${pagesLabel}: 200, as ${PAGES_KIND}`, got.status === 200 && kindOf(type) === PAGES_KIND, `status ${got.status}, type ${show(type)}`);
+    const problem = waysBackProblem(got.body, got.marked);
+    check(`${pagesLabel}: the list of ways back, as written in this script`, problem === null, problem ?? '');
+    // It is a file of the app like any other: the headers the file gives its path, and never listed.
+    for (const [name, value] of expectedHeaders(expect, PAGES_PATH)) header(pagesLabel, got, name, value);
+    header(`${pagesLabel} (must not be listed)`, got, 'x-robots-tag', 'noindex');
   });
 
   // -- the Worker --

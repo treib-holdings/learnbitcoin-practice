@@ -26,8 +26,9 @@
   //
   // A link to another step (a need that another step meets, and the step
   // where a paper copy is made) tells the steps too, by its press: for a
-  // reader who came from a chapter, the step they are sent to then leads
-  // them back to this one, and to their chapter (doit.detour). The link's
+  // reader who came from the main site, the step they are sent to then
+  // leads them back to this one, and to the page they left, a chapter or a
+  // rabbit hole (doit.detour). The link's
   // address is the other step's screen and nothing more. No step is named
   // in a query string: after the faucet's bot check every move loads a
   // page, and what stands in an address then reaches the server. So the
@@ -195,7 +196,7 @@
         <div>
           {#if need.link.kind === 'step'}
             {@const to = need.link.step}
-            <!-- The press is remembered for a reader who came from a chapter: the step it leads to then leads back here. -->
+            <!-- The press is remembered for a reader who came from the main site: the step it leads to then leads back here. -->
             <Button
               variant="primary"
               class="w-full sm:w-auto"

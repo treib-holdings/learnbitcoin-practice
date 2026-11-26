@@ -14,15 +14,24 @@
   //   narrow   the step | 2 of 3 | (a small cross that stops following)
   //            Back to the step | Back to the chapter
   //
+  // (For a reader who came from a rabbit hole the second link reads "Back to
+  // the rabbit hole". Beside "Back to the step" that is the longest pair the
+  // strip carries, and on a screen 320 px wide the two do not fit one line:
+  // there the second link stands whole on a line of its own, under the
+  // first. Neither link ever breaks inside itself.)
+  //
   // "Back to the chapter" is the link back to the main site. It stands
-  // beside "Back to the step" for a step that came from a chapter (the
+  // beside "Back to the step" for a step that came from the main site (the
   // reader pressed its card there, or a need of another step sent them
   // here), from the first screen on: that reader is in the wallet to do one
-  // thing a chapter asked for, and the way back to the chapter has to be in
-  // view. For a step opened from the wallet's own list it comes only once
-  // the step is done (stripOffersChapter in strip.ts). Where a need sent
-  // the reader here, the link leads to the chapter they left, which need
-  // not be this step's own (chapterLink in lib/doit/progress.ts).
+  // thing a page of the main site asked for, and the way back to that page
+  // has to be in view. For a step opened from the wallet's own list it
+  // comes only once the step is done (stripOffersWayBack in strip.ts).
+  // Where a need sent the reader here, the link leads to the page they
+  // left, which need not be this step's own chapter (chapterLink in
+  // lib/doit/progress.ts). For a reader whose road began at a rabbit hole
+  // the link leads to that rabbit hole, and its words are "Back to the
+  // rabbit hole" (backKey in screens/doit/view.ts).
   //
   // Where the part cannot be done yet, or waits for a block, the strip
   // says that in the place of the part's name: "first: get practice coins",
@@ -52,17 +61,18 @@
 
   import { tick } from 'svelte';
   import { useDoit } from '../../lib/doit/doit-context.ts';
-  import { chapterLink, stripStep, watchedScreen } from '../../lib/doit/progress.ts';
+  import { chapterLink, roadRabbitHole, stripStep, watchedScreen } from '../../lib/doit/progress.ts';
   import type { StepId } from '../../lib/doit/steps.ts';
   import { fill } from '../../lib/format.ts';
   import { focusHeading, router } from '../../lib/router.svelte.ts';
   import { readsCoins, readsTransactions } from '../../lib/router.ts';
   import { useWallet } from '../../lib/wallet-context.ts';
+  import { backKey } from '../../screens/doit/view.ts';
   import { strings } from '../../strings/index.ts';
   import { announce } from '../status.svelte.ts';
   import { FOCUS } from '../styles.ts';
   import ChapterLink from './ChapterLink.svelte';
-  import { stepTitle, stripCount, stripOffersChapter, stripShows, stripSpeaks, stripText, stripView } from './strip.ts';
+  import { stepTitle, stripCount, stripOffersWayBack, stripShows, stripSpeaks, stripText, stripView } from './strip.ts';
 
   const wallet = useWallet();
   const doit = useDoit();
@@ -96,11 +106,13 @@
   let speaks = $derived(strip !== null && stripSpeaks(strip));
 
   /**
-   * The way back to the chapter: for a step that came from a chapter, and for every step once it is done.
+   * The way back to the main site: for a step that came from there, and for every step once it is done.
    * Its address is built from the whole note, as on the step's own screen: until the step is done it names
-   * the card to come back to, and once it is done the steps of the chapter to mark as done.
+   * the card to come back to, and once it is done the steps to mark as done on the page it leads to.
    */
-  let chapter = $derived(step !== null && stripOffersChapter(doit.progress, step) ? chapterLink(wallet.config.siteUrl, step, lang, doit.progress) : null);
+  let chapter = $derived(step !== null && stripOffersWayBack(doit.progress, step) ? chapterLink(wallet.config.siteUrl, step, lang, doit.progress) : null);
+  /** The rabbit hole that link leads to, for a reader whose road began at one: the link's words then say so. */
+  let hole = $derived(step === null ? null : roadRabbitHole(doit.progress, step));
 
   // A clock is outside Svelte, so an effect follows it: every second while
   // the strip counts the time since a payment was sent, and now and then
@@ -152,9 +164,11 @@
     data-says={strip.says.kind}
     class="border-b border-orange-200 bg-orange-50 text-sm leading-snug text-ink-700"
   >
-    <!-- On a phone: the words and the cross on one line, the links on the next. Two lines, never
-         three: with the cross after the links, the strip's two links wrapped inside themselves
-         on the narrowest screen. From 480 px it is one line: the words, the links, "Stop following". -->
+    <!-- On a phone: the words and the cross on one line, the links on the next. With the cross
+         after the links, the strip's two links wrapped inside themselves on the narrowest screen.
+         The two links share their line wherever both fit it; where the longest pair does not (at
+         320 px, in English, for a reader from a rabbit hole), the second goes whole to a line of
+         its own. From 480 px it is one line: the words, the links, "Stop following". -->
     <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 px-6 py-2">
       <p class="min-w-0 flex-1 text-pretty">
         <!-- "Do it" in front, on a screen that has the room. -->
@@ -169,10 +183,10 @@
           <span class="hidden min-[480px]:inline">{count.long}: <span data-testid="strip-says">{says}</span></span>
         {/if}
       </p>
-      <div class="order-3 flex w-full items-center gap-x-4 whitespace-nowrap min-[480px]:order-2 min-[480px]:w-auto">
+      <div class="order-3 flex w-full flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap min-[480px]:order-2 min-[480px]:w-auto">
         <a href={router.link({ name: 'step', id: step })} class={BACK} data-testid="strip-back">{t.stripBack}</a>
         {#if chapter !== null}
-          <ChapterLink look="strip" href={chapter} data-testid="strip-chapter">{t.back}</ChapterLink>
+          <ChapterLink look="strip" href={chapter} data-testid="strip-chapter">{t[backKey(hole)]}</ChapterLink>
         {/if}
       </div>
       <!-- Its words on a screen that has the room, and a small cross on a phone. A screen reader is told the words either way. -->

@@ -28,10 +28,10 @@ import { answered, rechecked } from '../src/lib/doit/advance.ts';
 import { EXPLAIN_SLOTS, EXPLAIN_TERMS } from '../src/lib/doit/explain.ts';
 import { SIX_BLOCKS, coinInBlock, isWalletTrouble, judge, seedWallet, verdictOf, type BlockedReason, type World } from '../src/lib/doit/judge.ts';
 import { PROGRESS_KEY, applyChange, emptyProgress, forgetProgress, parseProgress, readProgress, type Progress } from '../src/lib/doit/progress.ts';
-import { STEP_DEFS, partCount, partKey } from '../src/lib/doit/steps.ts';
+import { RABBIT_HOLES, STEP_DEFS, chapterSlots, partCount, partKey, rabbitHoleSlots, waysBack } from '../src/lib/doit/steps.ts';
 import { fill, formatSats, slotNames } from '../src/lib/format.ts';
 import { RECORD_KEY } from '../src/lib/keystore.ts';
-import { doneKey, proofOf } from '../src/screens/doit/view.ts';
+import { backKey, doneKey, ledeKey, proofOf, rabbitHoleHeading } from '../src/screens/doit/view.ts';
 import { KEPT_KEYS, keptNowLines, notKnown, noteNow, type KeptNow } from '../src/screens/info/facts.ts';
 import { strings } from '../src/strings/index.ts';
 import { FP, NOW, OTHER_FP, chain, noWallet, record, state, txid, world } from './doit-worlds.ts';
@@ -212,14 +212,14 @@ test('"What just happened": one sentence for each key explain() can give, with e
 test('every key of the table is on a screen', () => {
   const where = [...doitSources(), ...GAINED.map((name) => ({ name, text: source(name) }))].map((file) => code(file.text)).join('\n');
   // Keys that are looked up by a name built from a step, a part, a reason, a sentence or a term.
-  const built = /^(title|lede|done|part|guide|need|stripNeed|explain|term)_/;
+  const built = /^(title|lede|ledeRabbitHole|done|part|guide|need|stripNeed|explain|term)_/;
   for (const key of Object.keys(en)) {
     if (built.test(key)) continue;
     const used = new RegExp(`\\.${key}\\b`).test(where) || where.includes(`'${key}'`);
     assert.ok(used, `doit.${key} is in the table and on no screen`);
   }
   // And each family of built keys is built somewhere.
-  for (const made of ['`lede_${id}`', '`done_${id}`', '`guide_${id}_${part}`', '`stripNeed_${says.reason}`', '`term_${term}`', 'partKey(']) {
+  for (const made of ['`lede_${id}`', '`ledeRabbitHole_${id}`', '`done_${id}`', '`guide_${id}_${part}`', '`stripNeed_${says.reason}`', '`term_${term}`', 'partKey(']) {
     assert.ok(where.includes(made), made);
   }
   assert.match(where, /t\[need\.text\]/);
@@ -239,6 +239,10 @@ test('the reader-facing name is "Do it", in Spanish "Hazlo", and never "lab"', (
   );
   assert.equal(en.back, 'Back to the chapter');
   assert.equal(es.back, 'Volver al capítulo');
+  // The same link for a reader who came from a rabbit hole of the main site. The main site's card in a rabbit
+  // hole quotes these words, so they are held here letter for letter.
+  assert.equal(en.backRabbitHole, 'Back to the rabbit hole');
+  assert.equal(es.backRabbitHole, 'Volver al tema');
   assert.equal(en.restart, 'Start this step again');
   assert.equal(en.stop, 'Stop following');
   assert.equal(en.stripStop, 'Stop following');
@@ -1037,26 +1041,27 @@ test('"Forget my progress" speaks of this site, not of the whole browser; over a
   assert.match(list, /\{#if forgotten\}\s*(<!--[^>]*-->\s*)?<Notice kind="info" text=\{t\.forgotten\} data-testid="do-forgotten">/);
   assert.match(list, /forgotten = true;\s*announce\(t\.forgotten\);/);
 
-  // -- The second record of a done step: the mark a chapter of the main site keeps for its card. "Forget my
-  //    progress" cannot reach it, and the reader is told so where they forget. --
+  // -- The second record of a done step: the mark a page of the main site keeps for its card. A card stands in
+  //    a chapter of the Journey or in a rabbit hole, and the sentence names both. "Forget my progress" cannot
+  //    reach the mark, and the reader is told so where they forget. --
   assert.equal(
     en.forgetMarks,
-    "If a chapter of the Journey shows a step as done, that mark is kept by the chapter's page, in the browser that shows it. The chapter's page belongs to the main LearnBitcoin site, not to this one, so forgetting your progress here leaves the mark as it is.",
+    'If a chapter of the Journey or a rabbit hole shows a step as done, that mark is kept by that page, in the browser that shows it. The page belongs to the main LearnBitcoin site, not to this one, so forgetting your progress here leaves the mark as it is.',
   );
   assert.equal(
     es.forgetMarks,
-    'Si un capítulo del Recorrido muestra un paso como hecho, esa marca la guarda la página del capítulo, en el navegador que la muestra. La página del capítulo es del sitio principal de LearnBitcoin, no de este, así que olvidar tu progreso aquí deja la marca como está.',
+    'Si un capítulo del Recorrido o un tema a fondo muestra un paso como hecho, esa marca la guarda esa página, en el navegador que la muestra. La página es del sitio principal de LearnBitcoin, no de este, así que olvidar tu progreso aquí deja la marca como está.',
   );
   // It names both sites: "this one" is the wallet's, "this site" of the two sentences it stands beside, and the
   // other is "the main LearnBitcoin site". No address: a host name is a fact, and facts are slots.
-  assert.match(en.forgetMarks ?? '', /\bThe chapter's page belongs to the main LearnBitcoin site, not to this one, /);
-  assert.match(es.forgetMarks ?? '', /\bLa página del capítulo es del sitio principal de LearnBitcoin, no de este, /);
-  // It says where the mark is kept: in the browser that shows the chapter. The main site keeps a mark in that
+  assert.match(en.forgetMarks ?? '', /\bThe page belongs to the main LearnBitcoin site, not to this one, /);
+  assert.match(es.forgetMarks ?? '', /\bLa página es del sitio principal de LearnBitcoin, no de este, /);
+  // It says where the mark is kept: in the browser that shows the page. The main site keeps a mark in that
   // browser's own storage and sends it nowhere (its privacy page says the same of its reading progress). Said
   // of the main site alone, "kept on the main site", the sentence can be read as a record on a server, and
   // in Spanish that is its first reading ("la guarda ... en el sitio principal").
-  assert.match(en.forgetMarks ?? '', /, that mark is kept by the chapter's page, in the browser that shows it\. /);
-  assert.match(es.forgetMarks ?? '', /, esa marca la guarda la página del capítulo, en el navegador que la muestra\. /);
+  assert.match(en.forgetMarks ?? '', /, that mark is kept by that page, in the browser that shows it\. /);
+  assert.match(es.forgetMarks ?? '', /, esa marca la guarda esa página, en el navegador que la muestra\. /);
   assert.doesNotMatch(en.forgetMarks ?? '', /\bkept\b[^.]*\bon the main LearnBitcoin site\b/);
   assert.doesNotMatch(es.forgetMarks ?? '', /\bguarda\b[^.]*\ben el sitio principal\b/);
   // "The browser that shows it", never "this browser": a mark made in another browser is kept in that one, and
@@ -1068,10 +1073,10 @@ test('"Forget my progress" speaks of this site, not of the whole browser; over a
     assert.equal(sentences(strings.doit[lang].forgetMarks).length, 2, lang);
     assert.doesNotMatch(strings.doit[lang].forgetMarks, /https?:|www\.|\.com\b/i, lang);
   }
-  // It is true while no chapter marks anything, and after the cards are live: it speaks of a chapter that shows
-  // a step as done, if one does, and says of the mark who keeps it and where, and that forgetting here leaves it.
-  assert.match(en.forgetMarks ?? '', /^If a chapter of the Journey shows a step as done, /);
-  assert.match(es.forgetMarks ?? '', /^Si un capítulo del Recorrido muestra un paso como hecho, /);
+  // It is true while no page marks anything, and after the cards are live: it speaks of a page that shows a
+  // step as done, if one does, and says of the mark who keeps it and where, and that forgetting here leaves it.
+  assert.match(en.forgetMarks ?? '', /^If a chapter of the Journey or a rabbit hole shows a step as done, /);
+  assert.match(es.forgetMarks ?? '', /^Si un capítulo del Recorrido o un tema a fondo muestra un paso como hecho, /);
   assert.match(en.forgetMarks ?? '', /, so forgetting your progress here leaves the mark as it is\.$/);
   assert.match(es.forgetMarks ?? '', /, así que olvidar tu progreso aquí deja la marca como está\.$/);
   // It says nothing of how the mark is cleared. The main site has no control for that which every reader can
@@ -1213,8 +1218,112 @@ test('a lede names its chapter by the table, and says nothing of where in the ch
     assert.doesNotMatch(en[`lede_${id}`] ?? '', where, id);
     assert.doesNotMatch(es[`lede_${id}`] ?? '', where, id);
   }
-  // The step's screen draws its lede through the table of chapters, with the step's own chapter.
-  assert.match(source('src/screens/Step.svelte'), /lede=\{withChapters\(t\[ledeKey\(id\)\], router\.lang, stepDef\(id\)\.chapter\)\}/);
+  // The step's screen draws its lede through the table of chapters, with the step's own chapter. Which of a
+  // step's two ledes it is, the note says: the one without the chapter's sentence for a reader whose road
+  // began at a rabbit hole (the test after this one).
+  assert.match(source('src/screens/Step.svelte'), /lede=\{withChapters\(t\[ledeKey\(id, fromRabbitHole\)\], router\.lang, stepDef\(id\)\.chapter\)\}/);
+  assert.match(source('src/screens/Step.svelte'), /let fromRabbitHole = \$derived\(roadRabbitHole\(doit\.progress, id\) !== null\);/);
+});
+
+test('for a reader who came from a rabbit hole: a lede without the sentence about the chapter, a line that names the rabbit hole, and a link back that says where it leads', () => {
+  // The five ledes, word for word. Each is the step's own lede without what the chapter says: that reader came
+  // from another page of the main site, and may never have read the chapter. The same lede whichever rabbit
+  // hole they came from.
+  const ledes: Partial<Record<StepId, [english: string, spanish: string]>> = {
+    'hold-some': [
+      'Here you get some coins to hold: practice coins with no value, on a network that works the way Bitcoin does.',
+      'Aquí recibes algunas monedas para tener: monedas de práctica sin valor, en una red que funciona como Bitcoin.',
+    ],
+    'pass-it-on': [
+      'Here you tap Send yourself, and pay a few practice coins into the pot for the learner who comes after you.',
+      'Aquí tocas Enviar tú, y dejas unas monedas de práctica en el fondo común para quien viene después de ti.',
+    ],
+    'no-balances': [
+      'A wallet has no balance, only coins. Here you count your own, and read what one of your payments did to them.',
+      'Una billetera no tiene saldo, solo monedas. Aquí cuentas las tuyas, y lees lo que uno de tus pagos hizo con ellas.',
+    ],
+    'the-seed': [
+      "Every key in the wallet is made from the 12 words. Here you put this wallet's words on paper, and check that the paper is right.",
+      'Todas las claves de la billetera salen de las 12 palabras. Aquí pasas a papel las palabras de esta billetera, y compruebas que el papel esté bien.',
+    ],
+    'prove-the-backup': [
+      'This is the backup drill: remove the wallet, then bring it back from the paper alone. A wallet that comes back with its coins shows that the backup works.',
+      'Este es el ejercicio del respaldo: quitar la billetera, y luego traerla de vuelta solo con el papel. Una billetera que vuelve con sus monedas muestra que el respaldo funciona.',
+    ],
+  };
+  const chapterNames = Object.keys(chapterSlots('en', STEP_DEFS['hold-some'].chapter));
+  for (const id of STEPS) {
+    const pair = ledes[id];
+    const key = `ledeRabbitHole_${id}`;
+    // A step has such a lede exactly when its own lede names its chapter. "The waiting room" names none, and
+    // has the one lede for every reader: no second copy of it is kept.
+    const namesChapter = slotNames(en[`lede_${id}`] ?? '').some((name) => chapterNames.includes(name));
+    assert.equal(namesChapter, id !== 'waiting-room', id);
+    assert.equal(pair !== undefined, namesChapter, id);
+    assert.equal(Object.hasOwn(en, key), namesChapter, id);
+    assert.equal(Object.hasOwn(es, key), namesChapter, id);
+    // Which key the screen is handed: the second lede for that reader where there is one, the step's own otherwise.
+    assert.equal(ledeKey(id), `lede_${id}`, id);
+    assert.equal(ledeKey(id, false), `lede_${id}`, id);
+    assert.equal(ledeKey(id, true), namesChapter ? key : `lede_${id}`, id);
+    if (pair === undefined) continue;
+    assert.equal(en[key], pair[0], id);
+    assert.equal(es[key], pair[1], id);
+    for (const text of pair) {
+      // No slot at all, so none of a chapter: nothing in it can name one.
+      assert.deepEqual(slotNames(text), [], `${id}: ${text}`);
+      assert.doesNotMatch(text, /\bchapters?\b|\bcap[ií]tulos?\b|\bJourney\b|\bRecorrido\b/i, `${id}: ${text}`);
+      // Short, as every lede: two sentences at the most.
+      assert.ok(sentences(text).length <= 2, `${id}: ${text}`);
+    }
+    // What it keeps of the step's own lede: the sentence that begins "Here", to the letter, in the four steps
+    // whose own lede has the chapter's sentence in front of it. (The drill's lede is one sentence about the
+    // chapter's drill, and that reader is told of "the backup drill".)
+    if (id !== 'prove-the-backup' && id !== 'pass-it-on' && id !== 'hold-some') {
+      assert.equal(sentences(pair[0]).at(-1), sentences(en[`lede_${id}`] ?? '').at(-1), id);
+      assert.equal(sentences(pair[1]).at(-1), sentences(es[`lede_${id}`] ?? '').at(-1), id);
+    }
+  }
+  // No key of the kind for a step that is none of the six.
+  for (const key of Object.keys(en)) {
+    if (key.startsWith('ledeRabbitHole_')) assert.ok((STEPS as readonly string[]).includes(key.slice('ledeRabbitHole_'.length)), key);
+  }
+
+  // The line under the lede: the main site's word for such a page, and the page's title from the table, in
+  // quotation marks and with no colon before it.
+  assert.equal(en.rabbitHoleHeading, 'Rabbit hole, "{rabbitHoleTitle}"');
+  assert.equal(es.rabbitHoleHeading, 'A fondo, "{rabbitHoleTitle}"');
+  for (const lang of LANGS) {
+    assert.deepEqual(slotNames(strings.doit[lang].rabbitHoleHeading), ['rabbitHoleTitle'], lang);
+    assert.ok(!strings.doit[lang].rabbitHoleHeading.includes(':'), lang);
+    for (const hole of RABBIT_HOLES) {
+      const { rabbitHoleTitle } = rabbitHoleSlots(lang, hole);
+      assert.ok(rabbitHoleTitle !== undefined && rabbitHoleTitle !== '', `${lang} ${hole.key}`);
+      assert.equal(rabbitHoleHeading(hole, lang), fill(strings.doit[lang].rabbitHoleHeading, { rabbitHoleTitle }), `${lang} ${hole.key}`);
+      assert.ok(rabbitHoleHeading(hole, lang).endsWith(`"${rabbitHoleTitle}"`), `${lang} ${hole.key}`);
+    }
+  }
+
+  // The words on the link back, by where the reader's road began.
+  assert.equal(backKey(null), 'back');
+  for (const hole of RABBIT_HOLES) assert.equal(backKey(hole), 'backRabbitHole', hole.key);
+  // The two labels are two different things to press, in each language, and each fits the strip's one line
+  // beside "Back to the step": no longer than 24 characters.
+  for (const lang of LANGS) {
+    const t = strings.doit[lang];
+    assert.notEqual(t.back, t.backRabbitHole, lang);
+    for (const label of [t.back, t.backRabbitHole]) assert.ok(label.length <= 24, `${lang}: ${label}`);
+  }
+
+  // All three places draw the link's words through that one key, from the same road its address is built from.
+  for (const file of ['src/screens/doit/StepBody.svelte', 'src/screens/doit/Done.svelte', 'src/components/doit/Strip.svelte']) {
+    const text = source(file);
+    assert.equal(text.split('{t[backKey(hole)]}</ChapterLink>').length - 1, 1, file);
+    assert.match(text, /let hole = \$derived\((?:step === null \? null : )?roadRabbitHole\(doit\.progress, (?:id|step)\)\);/, file);
+    assert.doesNotMatch(code(text), /\bt\.back\b|\bt\.backRabbitHole\b/, `${file}: the words are chosen by backKey(), never written out beside a link`);
+  }
+  // And the step's screen names the page in the chapter's place for that reader, and for no other.
+  assert.match(source('src/screens/doit/StepBody.svelte'), /<span>\{hole === null \? chapterHeading\(def\.chapter, lang\) : rabbitHoleHeading\(hole, lang\)\}<\/span>/);
 });
 
 test('what the list, Home and the Overview say of the steps and the chapters', () => {
@@ -1376,21 +1485,45 @@ test('About, "what this browser keeps": the note of the steps holds the fields t
   assert.equal(about.keepNoteSteps, 'Which steps you have opened, which parts of each are ticked, and the time each step was done.');
   // following, followedAt
   assert.equal(about.keepNoteFollowing, 'Which step you are following, and when you last followed it.');
-  // from: never free text. For each step it is the English or the Spanish page of the step's own chapter, or it
-  // is not there, and the page says exactly that.
-  assert.equal(about.keepNoteFrom, 'Whether you came to a step from the English or the Spanish page of its chapter, so that "Back to the chapter" leads to that page.');
+  // from: never free text. For each step it is one of the few pages that hold the step's card (the English or
+  // the Spanish page of its own chapter, or a rabbit hole that the table lists for it), or it is not there,
+  // and the page says exactly that.
+  assert.equal(
+    about.keepNoteFrom,
+    'Whether you came to a step from the English or the Spanish page of its chapter, or from a rabbit hole that has a card for it, so that "Back to the chapter" or "Back to the rabbit hole" leads to that page.',
+  );
   assert.equal(
     strings.about.es.keepNoteFrom,
-    'Desde cuál de las dos páginas de su capítulo llegaste a un paso, la que está en inglés o la que está en español, para que "Volver al capítulo" lleve a esa página.',
+    'Si llegaste a un paso desde la página en inglés o la página en español de su capítulo, o desde un tema a fondo que tiene una tarjeta de ese paso, para que "Volver al capítulo" o "Volver al tema" lleve a esa página.',
   );
+  // It names each of the two links by the words on the link.
+  for (const lang of LANGS) {
+    for (const label of [strings.doit[lang].back, strings.doit[lang].backRabbitHole]) assert.ok(strings.about[lang].keepNoteFrom.includes(`"${label}"`), `${lang}: ${label}`);
+  }
   assert.equal(stored.steps['waiting-room']?.from, '/journey/how-bitcoin-works');
   for (const id of STEPS) {
     const { en: english, es: spanish } = STEP_DEFS[id].chapter.path;
-    // Whatever a stored note says its way back is, what is read of it is one of those two pages or nothing.
-    const said = [english, spanish, `${english}/`, '/newsletter', '/', '/journey', 'https://www.learnbitcoin.com/journey', 'anything a link might carry', ...STEPS.flatMap((other) => Object.values(STEP_DEFS[other].chapter.path))];
+    // "A rabbit hole that has a card for it": the pages the table lists for this step, and for no other.
+    const holes = RABBIT_HOLES.filter((hole) => hole.steps.includes(id)).flatMap((hole) => Object.values(hole.path));
+    const counts = [english, spanish, ...holes];
+    assert.deepEqual(waysBack(id), counts, id);
+    // Whatever a stored note says its way back is, what is read of it is one of those few pages or nothing.
+    const said = [
+      ...counts,
+      `${english}/`,
+      '/newsletter',
+      '/',
+      '/journey',
+      '/rabbit-hole',
+      '/rabbit-hole/some-other-page',
+      'https://www.learnbitcoin.com/journey',
+      'anything a link might carry',
+      ...STEPS.flatMap((other) => waysBack(other)),
+      ...holes.map((path) => `${path}/`),
+    ];
     for (const from of said) {
       const read = parseProgress(JSON.stringify({ v: 1, following: null, steps: { [id]: { started: true, from } } })).progress.steps[id];
-      assert.deepEqual(read, from === english || from === spanish ? { started: true, from } : { started: true }, `${id}: ${from}`);
+      assert.deepEqual(read, counts.includes(from) ? { started: true, from } : { started: true }, `${id}: ${from}`);
       // And what a step's address says is taken by the same rule when the step is opened.
       const opened = applyChange(emptyProgress(), { kind: 'open', step: id, at: NOW, from }).steps[id];
       assert.deepEqual(opened, read, `${id}: ${from}`);
@@ -1405,14 +1538,16 @@ test('About, "what this browser keeps": the note of the steps holds the fields t
   // cameFor: the step the reader came for. The line, word for word, in both languages.
   assert.equal(
     about.keepNoteCameFor,
-    'If you came from a chapter and a step sent you to another step first: the step you came for, so that the other step can lead you back to it and "Back to the chapter" leads to the chapter you came from. It is erased when the step you came for is done.',
+    'If you came from a chapter or a rabbit hole and a step sent you to another step first: the step you came for, so that the other step can lead you back to it and "Back to the chapter" or "Back to the rabbit hole" leads to the page you came from. It is erased when the step you came for is done.',
   );
   assert.equal(
     strings.about.es.keepNoteCameFor,
-    'Si llegaste desde un capítulo y un paso te envió primero a otro paso: el paso por el que venías, para que el otro paso pueda llevarte de vuelta a él y "Volver al capítulo" lleve al capítulo del que venías. Se borra cuando el paso por el que venías se termina.',
+    'Si llegaste desde un capítulo o un tema a fondo y un paso te envió primero a otro paso: el paso por el que venías, para que el otro paso pueda llevarte de vuelta a él y "Volver al capítulo" o "Volver al tema" lleve a la página de la que venías. Se borra cuando el paso por el que venías se termina.',
   );
-  // It names the link by the words on the link.
-  for (const lang of LANGS) assert.ok(strings.about[lang].keepNoteCameFor.includes(`"${strings.doit[lang].back}"`), lang);
+  // It names each of the two links by the words on the link.
+  for (const lang of LANGS) {
+    for (const label of [strings.doit[lang].back, strings.doit[lang].backRabbitHole]) assert.ok(strings.about[lang].keepNoteCameFor.includes(`"${label}"`), `${lang}: ${label}`);
+  }
   // "The step you came for": the note of the step the reader was sent to names it, and it is one of the six steps and nothing else.
   assert.equal(stored.steps['hold-some']?.cameFor, 'waiting-room');
   for (const id of STEPS) {
@@ -1423,7 +1558,7 @@ test('About, "what this browser keeps": the note of the steps holds the fields t
       assert.deepEqual(read, counts ? { started: true, cameFor } : { started: true }, `${id}: ${String(cameFor)}`);
     }
   }
-  // "If you came from a chapter": for a reader who opened the step from the wallet's own list, nothing is noted.
+  // "If you came from a chapter or a rabbit hole": for a reader who opened the step from the wallet's own list, nothing is noted.
   let listed: Progress = applyChange(emptyProgress(), { kind: 'open', step: 'waiting-room', at: NOW, from: null });
   listed = applyChange(listed, { kind: 'detour', step: 'hold-some', cameFor: 'waiting-room' });
   assert.deepEqual(listed.steps, { 'waiting-room': { started: true } });
@@ -1616,7 +1751,7 @@ test('every test hook of the spec is in the markup of the piece that draws it', 
   assert.match(source('src/screens/doit/StepBody.svelte'), /\{#if back !== null && !done\}\s*<ChapterLink href=\{back\} data-testid="step-back">/);
   assert.match(
     source('src/screens/doit/Done.svelte'),
-    /<ChapterLink look=\{ways\.led === null \? 'primary' : 'secondary'\} class="w-full sm:w-auto" href=\{back\} data-testid="step-back">\{t\.back\}<\/ChapterLink>/,
+    /<ChapterLink look=\{ways\.led === null \? 'primary' : 'secondary'\} class="w-full sm:w-auto" href=\{back\} data-testid="step-back">\{t\[backKey\(hole\)\]\}<\/ChapterLink>/,
   );
   assert.equal(source('src/screens/doit/Done.svelte').match(/data-testid="step-back"/g)?.length, 1);
   assert.equal(source('src/screens/doit/StepBody.svelte').match(/data-testid="step-back"/g)?.length, 1);

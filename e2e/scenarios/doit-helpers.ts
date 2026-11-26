@@ -36,9 +36,21 @@ import assert from 'node:assert/strict';
 import type { EventBody, Lang, StepId } from '@learnbitcoin/practice-contract';
 import { ENGLISH_WORDS } from '@learnbitcoin/practice-wallet';
 import { PROGRESS_KEY, type Progress } from '../../app/src/lib/doit/progress.ts';
-import { CHAPTERS, STEPS, chapterOf, partCount, partKey, stepDef, type ChapterKey } from '../../app/src/lib/doit/steps.ts';
+import {
+  CHAPTERS,
+  RABBIT_HOLES,
+  STEPS,
+  chapterOf,
+  partCount,
+  partKey,
+  stepDef,
+  waysBack,
+  type ChapterKey,
+  type RabbitHole,
+  type RabbitHoleKey,
+} from '../../app/src/lib/doit/steps.ts';
 import { fill, formatSats } from '../../app/src/lib/format.ts';
-import { ledeKey, withChapters } from '../../app/src/screens/doit/view.ts';
+import { ledeKey, rabbitHoleHeading, withChapters } from '../../app/src/screens/doit/view.ts';
 import { strings } from '../../app/src/strings/index.ts';
 import type { OpenOptions, OpenedPage, Scenario } from './helpers.ts';
 import {
@@ -114,6 +126,22 @@ export const chapterName = (key: ChapterKey, lang: Lang = 'en'): string => withC
 
 /** A step's lede as its screen shows it: with the step's own chapter filled in. */
 export const ledeOf = (id: StepId, lang: Lang = 'en'): string => withChapters(DOIT[lang][ledeKey(id)], lang, stepDef(id).chapter);
+
+// The same holds for a rabbit hole's title: it is in the app's table of rabbit holes and nowhere else, and a
+// scenario names a rabbit hole by its key, which is the last part of its English address.
+
+/** A rabbit hole of the app's table, by its key. */
+export function rabbitHole(key: RabbitHoleKey): RabbitHole {
+  const hole = RABBIT_HOLES.find((each) => each.key === key);
+  assert.ok(hole !== undefined, key);
+  return hole;
+}
+
+/** A step's lede as its screen shows it to a reader whose road began at a rabbit hole: the one that names no chapter, where the step has one. */
+export const ledeFromRabbitHole = (id: StepId, lang: Lang = 'en'): string => withChapters(DOIT[lang][ledeKey(id, true)], lang, stepDef(id).chapter);
+
+/** The line that names a rabbit hole under such a lede, as the screen shows it. */
+export const rabbitHoleName = (key: RabbitHoleKey, lang: Lang = 'en'): string => rabbitHoleHeading(rabbitHole(key), lang);
 
 /** A sentence that names the keys chapter, as a screen shows it. */
 export const named = (text: string, lang: Lang = 'en'): string => withChapters(text, lang);
@@ -544,26 +572,41 @@ const STEP_FIELDS = ['started', 'doneAt', 'from', 'cameFor', 'wallet', 'was', 't
 /** The words of a text, in lower case: runs of letters, with everything else as their borders. */
 const tokensOf = (text: string): Set<string> => new Set(text.toLowerCase().split(/[^a-z]+/).filter((token) => token !== ''));
 
-/** Every word a note is made of by its own shape: its field names, the six steps, the two ways a wallet is kept, the chapters' paths. */
+/**
+ * Every word a note is made of by its own shape: its field names, the six steps, the two ways a wallet is
+ * kept, and the paths of the pages that hold a step's card (the chapters' and the rabbit holes').
+ */
 const NOTE_WORDS = tokensOf(
-  [...NOTE_FIELDS, ...STEP_FIELDS, ...STEPS, 'passkey', 'words', 'true', 'null', ...CHAPTERS.flatMap((chapter) => Object.values(chapter.path))].join(' '),
+  [
+    ...NOTE_FIELDS,
+    ...STEP_FIELDS,
+    ...STEPS,
+    'passkey',
+    'words',
+    'true',
+    'null',
+    ...CHAPTERS.flatMap((chapter) => Object.values(chapter.path)),
+    ...RABBIT_HOLES.flatMap((hole) => Object.values(hole.path)),
+  ].join(' '),
 );
 
 const isTime = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 /**
- * A stored note holds public things only: ticks, times, which of a
- * chapter's two pages the reader came from, the step the reader came for
+ * A stored note holds public things only: ticks, times, which of the pages
+ * that hold a step's card the reader came from, the step the reader came for
  * when a need of that step sent them to another one first, a wallet
  * fingerprint, a transaction ID. Never a word of the 12, never a key,
  * never an address, never an answer, and no text of anybody's choosing.
  *
  * The note is held to its closed shape first: the listed fields and no
  * others, each of the kind it must be. A shape that has no field for an
- * answer or an address keeps none. A step's way back (`from`) is the
- * English or the Spanish page of the step's own chapter, character for
- * character, or it is not there: whatever a scenario's address said after
- * "from=", nothing else may have reached the note. The step a reader came
+ * answer or an address keeps none. A step's way back (`from`) is one of
+ * the pages that hold the step's card (the English or the Spanish page of
+ * its own chapter, or the page of a rabbit hole that the app's table lists
+ * for it), character for character, or it is not there: whatever a
+ * scenario's address said after "from=", nothing else may have reached the
+ * note. The step a reader came
  * for (`cameFor`) is one of the six step IDs and never the step's own,
  * and it names no step that is done: the write that finishes a step
  * takes its name out of every other step's note. Then, all the same, its
@@ -588,7 +631,7 @@ export function noteIsPublic(text: string, secrets: Secrets): void {
     assert.ok(step.started === undefined || step.started === true, text);
     assert.ok(step.doneAt === undefined || isTime(step.doneAt), text);
     assert.ok(step.sentAt === undefined || isTime(step.sentAt), text);
-    assert.ok(step.from === undefined || Object.values(stepDef(id as StepId).chapter.path).includes(step.from as string), `the note of ${id} names a way back that is not its own chapter: ${JSON.stringify(step.from)}`);
+    assert.ok(step.from === undefined || waysBack(id as StepId).includes(step.from as string), `the note of ${id} names a way back that is no page of its card: ${JSON.stringify(step.from)}`);
     assert.ok(
       step.cameFor === undefined || (STEPS.includes(step.cameFor as StepId) && step.cameFor !== id),
       `the note of ${id} names a step the reader came for that is none of the other five: ${JSON.stringify(step.cameFor)}`,

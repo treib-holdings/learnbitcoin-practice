@@ -30,10 +30,13 @@
 //   /do/prove-the-backup?state=funded the same for a locked passkey wallet: the unlock step first
 //
 // and any of them with &storage=no (progress cannot be kept), with
-// &from=<the step's own chapter page> (the way back the reader came by: for
-// a step of the payment chapter, /journey/how-bitcoin-works or its Spanish
-// twin; any other value is ignored), or in Spanish under /es. The history
-// loads a moment after the page: give the gallery tool --wait 900.
+// &from=<a page that holds the step's card> (the way back the reader came
+// by: for a step of the payment chapter, /journey/how-bitcoin-works or its
+// Spanish twin; for a step with a card in a rabbit hole, that rabbit hole's
+// page, such as /rabbit-hole/utxos for "There are no balances", which shows
+// the screen as a reader from a rabbit hole meets it; any other value is
+// ignored), or in Spanish under /es. The history loads a moment after the
+// page: give the gallery tool --wait 900.
 //
 // THE PRESETS HERE, by the screen they are for:
 //
@@ -54,7 +57,7 @@
 //                         "Pass it on" sent here, and who had pressed the card of "Pass it on" in the
 //                         payment chapter. "Back to the chapter" on the step's screen leads to that card,
 //                         and so does the strip (on /wallet/receive: both links). This version sends no
-//                         step that came from a chapter here, and still reads such a note
+//                         step that came from the main site here, and still reads such a note
 //     do-led-on           the same note with "Hold some" done: the card's main button leads back to
 //                         "Pass it on", and "Back to the chapter", second, to the payment chapter
 //     do-receive-done     on /wallet/receive: the faucet's coin is in a block, and "Hold some" was followed
@@ -135,6 +138,21 @@
 //     do-detour           the strip of a step that a need sent the reader to: the link leads to the
 //                         chapter they left
 //     do-strip-old        followed more than 24 hours ago: no strip
+//
+//   a reader who came from a rabbit hole of the main site (a page that holds a step's card, as its chapter
+//   does: the table of rabbit holes in src/lib/doit/steps.ts). The step's screen opens without the sentence
+//   about its chapter, names the rabbit hole in the chapter's place, and its link back reads "Back to the
+//   rabbit hole". (A step under way shows the same with &from=<the rabbit hole's page> on a base preset.)
+//     do-hole-strip       on any screen but the step's own (/wallet, /wallet/receive): "There are no
+//                         balances" under way, reached by its card in a rabbit hole. Both ways back on the
+//                         strip, the second to the rabbit hole (look at it at 320 and 375 px, also under
+//                         /es). On /do/no-balances: the step's screen for that reader
+//     do-hole-detour      on /do/pass-it-on: "Pass it on" for a reader whom "There are no balances" sent
+//                         on from a rabbit hole. It opens without its chapter's sentence too, names the
+//                         rabbit hole, and leads back to the card the reader pressed there
+//     do-hole-done        on /do/the-seed: done, for a reader who came by its card in the rabbit hole
+//                         that holds two cards, with "Prove the backup" done too: the main button is
+//                         "Back to the rabbit hole", its address names both steps, and no "Next step"
 
 import type { TxPart, TxView, WalletState } from '@learnbitcoin/practice-wallet';
 import { PROGRESS_KEY, type Progress, type StepNote } from '../../src/lib/doit/progress.ts';
@@ -537,5 +555,32 @@ export const presets: Record<string, Preset> = {
   'do-strip-old': (wallet) => {
     funded(wallet);
     keep(wallet, { 'no-balances': started(1) }, 'no-balances', Date.now() - 25 * 3_600_000);
+  },
+
+  // -- a reader who came from a rabbit hole ------------------------------------------------------
+
+  'do-hole-strip': (wallet) => {
+    funded(wallet);
+    // Under way, and reached by its card in a rabbit hole: the strip's second link leads there, and says so.
+    keep(wallet, { 'no-balances': started(1, { from: '/rabbit-hole/utxos' }) }, 'no-balances');
+  },
+
+  'do-hole-detour': (wallet) => {
+    wallet.haveWallet('words');
+    wallet.haveCoins(emptyState(), []);
+    // The reader pressed the card of "There are no balances" in a rabbit hole with a wallet that had sent
+    // nothing. The step's need sent them to "Pass it on", and the press of that link was remembered.
+    keep(wallet, { 'pass-it-on': started(0, { cameFor: 'no-balances' }), 'no-balances': started(0, { from: '/rabbit-hole/utxos' }) }, 'pass-it-on');
+  },
+
+  'do-hole-done': (wallet) => {
+    funded(wallet);
+    const now = Date.now();
+    // Reached by its card in the rabbit hole that holds two cards, so no "Next step". The other step with a
+    // card there is done too, and the link back names both.
+    keep(wallet, {
+      'the-seed': done(3, now - 60_000, { from: '/rabbit-hole/seed-backup-strategies', wallet: HERE }),
+      'prove-the-backup': done(4, now - EARLIER, { was: 'words' }),
+    });
   },
 };
