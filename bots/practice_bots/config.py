@@ -29,6 +29,7 @@ class Config:
     consolidate_min_sats: int  # treasury coins worth consolidating: at least this...
     consolidate_max_sats: int  # ...and at most this
     consolidate_batch: int  # inputs per consolidation transaction
+    consolidate_every_seconds: int  # a treasury with nothing to consolidate is looked at again after this long
     block_stale_seconds: int  # alert when the newest block is older than this
 
 
@@ -53,5 +54,6 @@ def load() -> Config:
         consolidate_min_sats=_int("CONSOLIDATE_MIN_SATS", 100),
         consolidate_max_sats=_int("CONSOLIDATE_MAX_SATS", 1_000_000),
         consolidate_batch=_int("CONSOLIDATE_BATCH", 500),
+        consolidate_every_seconds=_int("CONSOLIDATE_EVERY_SECONDS", 3600),
         block_stale_seconds=_int("BLOCK_STALE_SECONDS", 180),
     )

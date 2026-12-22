@@ -43,6 +43,13 @@ services:
     image: learnbitcoin-practice/bitcoind:31.2
     container_name: bitcoind
     stop_grace_period: 120s
+    environment:
+      # glibc gives every thread a memory pool of its own (eight per processor)
+      # and does not hand a pool's freed memory back. One big answer on each of
+      # the node's request threads once grew the node to more than the server
+      # has. With one pool, freed memory is used again. Bitcoin Core's
+      # doc/reduce-memory.md says the same.
+      MALLOC_ARENA_MAX: "1"
     networks: [practice_net]
     volumes:
       - /data/bitcoin:/data/bitcoin

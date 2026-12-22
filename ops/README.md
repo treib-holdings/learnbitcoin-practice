@@ -60,6 +60,35 @@ Interim kernel mitigation: `sudo bash ops/mitigations/cve-2026-98432.sh`
 - A backup restores cleanly: `ops/backup/restore-drill.sh` (passed 2026-11-14).
 - Still to do: Sparrow itself against the Electrum port.
 
+## When blocks stop coming
+
+The bots send "No new block for N min (is the producer running?)" when the
+newest block is older than three minutes. The producer only asks the node to
+make a block, so the question is nearly always why the node did not answer.
+Look in this order, on the server:
+
+```sh
+free -m                                   # is memory gone, is swap full?
+docker stats --no-stream                  # which container holds it
+docker logs --since 2h producer 2>&1 | grep "mining failed" | tail
+docker exec bitcoind bitcoin-cli -conf=/data/bitcoin/bitcoin.conf -datadir=/data/bitcoin getrpcinfo
+```
+
+`getrpcinfo` names the calls the node is busy with and for how long. A call
+that runs for seconds, again and again, is the one to look at.
+
+What happened on December 21 and 22, 2026: the treasury wallet is paid the
+reward of every block, 2,880 a day, and by then held a coin for each of
+112,000 blocks, nearly all of them worth nothing. The bots asked the node for
+the whole list every minute (`listunspent`). Each answer took the node six
+seconds and a few hundred megabytes, and glibc kept that much for each of the
+node's sixteen memory pools: 4.4 GB on a server with 3.9. The server swapped,
+the node stopped answering, and no block was made for up to 93 minutes at a
+time. Since then the bots ask only for the coins they want and only once an
+hour, and the node runs with one memory pool (`MALLOC_ARENA_MAX=1` in
+`compose.yaml`). The treasury still gains a coin with every block, so the
+hourly look takes the node seconds and a little longer every week.
+
 ## Backups
 
 Nightly at 03:30 UTC (`ops/backup/backup.sh`, installed by

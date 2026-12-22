@@ -26,7 +26,7 @@ def cfg(**over):
         ntfy_topic="", db_path=":memory:", disk_path=tempfile.gettempdir(), port=0,
         faucet_sats=100_000, fee_rate=2, refill_low_sats=200_000_000, refill_coins=20, refill_coin_sats=50_000_000,
         per_address_hours=24, per_minute=20, consolidate_min_sats=100, consolidate_max_sats=1_000_000,
-        consolidate_batch=500, block_stale_seconds=180,
+        consolidate_batch=500, consolidate_every_seconds=3600, block_stale_seconds=180,
     )
     base.update(over)
     return Config(**base)
@@ -687,6 +687,52 @@ class UpkeepTests(unittest.TestCase):
         bots, node, _ = make()
         node.on("treasury", "listunspent", lambda *a: [{"txid": "ee" * 32, "vout": 0, "amount": Decimal("50")}])
         self.assertIsNone(bots._consolidate_batch())
+
+    def test_the_node_is_asked_only_for_the_coins_worth_consolidating(self):
+        # The treasury holds a coin for every block ever made. Asked for all of
+        # them, the node took seconds and gigabytes to write the answer out.
+        bots, node, _ = make(consolidate_batch=100)
+        node.on("treasury", "listunspent", lambda *a: [])
+        bots._consolidate_batch()
+        (wallet, _, params, named), = node.calls("listunspent")
+        self.assertEqual(wallet, "treasury")
+        self.assertEqual(named, {})
+        self.assertEqual(params, (1, 9999999, [], True, {
+            "minimumAmount": to_btc(100), "maximumAmount": to_btc(1_000_000), "maximumCount": 200,
+        }))
+
+    def test_a_tidy_treasury_is_looked_at_again_only_after_the_wait(self):
+        bots, node, clock = make(consolidate_every_seconds=3600)
+        node.on("treasury", "listunspent", lambda *a: [])
+        for _ in range(5):  # five upkeep rounds, a minute apart
+            self.assertIsNone(bots._consolidate_batch())
+            clock["now"] += 60
+        self.assertEqual(len(node.calls("listunspent")), 1)
+        clock["now"] += 3600
+        self.assertIsNone(bots._consolidate_batch())
+        self.assertEqual(len(node.calls("listunspent")), 2)
+
+    def test_batches_follow_each_other_without_the_wait(self):
+        bots, node, clock = make(consolidate_batch=100, consolidate_every_seconds=3600)
+        coins = [{"txid": f"{i:064x}", "vout": 0, "amount": Decimal(to_btc(150 + i))} for i in range(300)]
+        node.on("treasury", "listunspent", lambda *a: coins)
+        node.on("treasury", "getnewaddress", lambda *a: "bcrt1qtreasury")
+        node.on("treasury", "sendall", lambda **kw: {"txid": "c0" * 32})
+        waiting = {"in mempool": True}
+
+        def mempool(txid):
+            if not waiting["in mempool"]:
+                raise RPCError(-5, "Transaction not in mempool")
+            return {"vsize": 1}
+
+        node.on(None, "getmempoolentry", mempool)
+        self.assertEqual(bots._consolidate_batch(), "c0" * 32)
+        clock["now"] += 60
+        self.assertIsNone(bots._consolidate_batch())  # the first batch is still waiting for its block
+        waiting["in mempool"] = False
+        clock["now"] += 60
+        self.assertEqual(bots._consolidate_batch(), "c0" * 32)  # confirmed: the next batch goes at once
+        self.assertEqual(len(node.calls("sendall")), 2)
 
     def test_refills_a_low_faucet_once(self):
         bots, node, _ = make()

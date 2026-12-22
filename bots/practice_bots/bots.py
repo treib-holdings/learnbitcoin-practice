@@ -46,6 +46,7 @@ class Bots:
         self.fetch = fetch or (lambda url: urllib.request.urlopen(url, timeout=10).read().decode())
         self.lock = threading.Lock()  # one wallet-changing operation at a time
         self.last_consolidation: str | None = None
+        self._next_treasury_look = 0.0  # when the treasury's coins are next looked at (_consolidate_batch)
         self._pot_address: str | None = None  # handed out until it is paid
         self._stats_lock = threading.Lock()  # one reading of the pot's counts at a time; never taken with self.lock
         self._stats: tuple | None = None  # the last reading: ((newest block, faucet payments) it was made at, the counts)
@@ -259,12 +260,31 @@ class Bots:
                 return None  # the previous one has not confirmed yet
             except RPCError:
                 self.last_consolidation = None
+        # The treasury is paid a reward with every block, 2,880 a day, and since the
+        # practice chain's last halving nearly every one of them holds nothing. Asked
+        # for all its coins, the node writes out each of them: at 110,000 coins that
+        # answer took it six seconds and, with one pool of memory per thread, some
+        # four gigabytes, every minute, until blocks stopped coming (December 2026).
+        # So the node is asked only for the coins worth consolidating, for at most
+        # two batches of them, and a treasury with nothing to do is looked at again
+        # only after consolidate_every_seconds: the node still walks the whole wallet
+        # to answer, which takes it seconds.
+        now = self.clock()
+        if now < self._next_treasury_look:
+            return None
+        self._next_treasury_look = now + self.cfg.consolidate_every_seconds
+        wanted = {
+            "minimumAmount": to_btc(self.cfg.consolidate_min_sats),
+            "maximumAmount": to_btc(self.cfg.consolidate_max_sats),
+            "maximumCount": 2 * self.cfg.consolidate_batch,
+        }
         small = [
-            u for u in self.treasury.call("listunspent", 1)
+            u for u in self.treasury.call("listunspent", 1, 9999999, [], True, wanted)
             if self.cfg.consolidate_min_sats <= to_sats(u["amount"]) <= self.cfg.consolidate_max_sats
         ]
         if len(small) < 50:
             return None
+        self._next_treasury_look = now  # there is work: the next batch follows as soon as this one confirms
         batch = sorted(small, key=lambda u: (to_sats(u["amount"]), u["txid"], u["vout"]))[: self.cfg.consolidate_batch]
         destination = self.treasury.call("getnewaddress", "consolidated", "bech32")
         result = self.treasury.call(
