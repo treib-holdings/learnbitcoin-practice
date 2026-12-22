@@ -174,8 +174,10 @@ services:
     ports:
       - "50002:50002"   # -> electrs:50001
 
-  # One block every 30 s to the treasury wallet. Kept apart from the bots on
-  # purpose: a bug in the bots must never stop the chain.
+  # One block every 30 s. A block with payments in it is paid to the treasury
+  # wallet; an empty one pays nobody. After every block the node is asked to
+  # save its state (see "The block producer" in README.md). Kept apart from
+  # the bots on purpose: a bug in the bots must never stop the chain.
   producer:
     <<: *common
     image: learnbitcoin-practice/bitcoind:31.2
@@ -190,6 +192,9 @@ services:
     environment:
       PRODUCER_RPC_PASSWORD: ${PRODUCER_RPC_PASSWORD}
       INTERVAL: "30"
+      # The two switches of producer.sh, from ops/.env when they are set there.
+      EMPTY_BLOCKS_PAY: ${EMPTY_BLOCKS_PAY:-nobody}
+      SAVE_EVERY: ${SAVE_EVERY:-1}
 
   # Treasury upkeep, faucet, pay-it-forward pot, refills, alerts, and the API
   # the practice app's Worker calls (router:8081/bots/). See bots/README.md.

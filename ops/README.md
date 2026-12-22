@@ -77,7 +77,7 @@ docker exec bitcoind bitcoin-cli -conf=/data/bitcoin/bitcoin.conf -datadir=/data
 `getrpcinfo` names the calls the node is busy with and for how long. A call
 that runs for seconds, again and again, is the one to look at.
 
-What happened on December 21 and 22, 2026: the treasury wallet is paid the
+What happened on December 21 and 22, 2026: the treasury wallet was paid the
 reward of every block, 2,880 a day, and by then held a coin for each of
 112,000 blocks, nearly all of them worth nothing. The bots asked the node for
 the whole list every minute (`listunspent`). Each answer took the node six
@@ -86,8 +86,63 @@ node's sixteen memory pools: 4.4 GB on a server with 3.9. The server swapped,
 the node stopped answering, and no block was made for up to 93 minutes at a
 time. Since then the bots ask only for the coins they want and only once an
 hour, and the node runs with one memory pool (`MALLOC_ARENA_MAX=1` in
-`compose.yaml`). The treasury still gains a coin with every block, so the
-hourly look takes the node seconds and a little longer every week.
+`compose.yaml`). The hourly look takes a healthy node a fraction of a second.
+The treasury no longer gains a coin with every block either: see the next
+section.
+
+## The block producer
+
+`ops/producer/producer.sh` makes one block every 30 seconds. Two things about
+it are not obvious.
+
+**Who a block pays.** A practice block's reward has been zero since block
+4,950 (regtest halves 50 coins every 150 blocks). From there on a block with
+no payments in it pays nobody: its coinbase output is an empty
+`OP_RETURN`, made with `generateblock "raw(6a)" '[]'`. Nothing has to carry
+such an output, not the treasury wallet, not the chain's set of unspent coins,
+not the index. The empty list matters: the block takes no payment in, so a
+payment that arrives at that very moment waits for the next block and keeps
+its fee (`generatetodescriptor` would take it into the block and burn the
+fee). A block made while payments wait is made with `generatetoaddress` and
+paid to the treasury wallet, which gets the fees, at a new address every 100
+such blocks. So is every block of a young chain, below block 4,950, where the
+reward is real (`REWARD_ENDS`).
+
+Until this change every block was paid to the treasury: 2,880 worthless coins
+a day, 113,000 of them in the end, in the wallet, in the set of unspent coins
+and in the index. `EMPTY_BLOCKS_PAY=treasury` brings that back.
+
+**Saving.** A node writes down which blocks it has about once an hour (50 to
+70 minutes; no setting changes that). Killed in between, by the kernel for
+want of memory or by a power cut, it starts again from that last save, and on
+a network of one node nobody can hand the newer blocks back. The chain lost
+27, 2 and 51 blocks that way in December 2026. So after every block the
+producer asks the node `gettxoutsetinfo none`, which the node can only answer
+after writing its state to disk (`scantxoutset` and `dumptxoutset` do the
+same; `savemempool`, `verifychain` and `getblockchaininfo` do not).
+`SAVE_EVERY` is the number of blocks between two saves; 0 turns saving off. A
+save that fails is logged ("saving failed"), because each save also puts off
+the node's own hourly one.
+
+`EMPTY_BLOCKS_PAY` and `SAVE_EVERY` are read from `ops/.env` (see the
+producer's `environment:` in `compose.yaml`); after a change there,
+`docker compose up -d producer`.
+
+If blocks are lost all the same, they can be found again only before the next
+block is made: the node writes that block over the place in its block file
+where the first lost one lies. So stop the producer before the node is
+started again, start the node once with `-reindex`, wait until it is back at
+its old height, and ask it `gettxoutsetinfo none` before the producer starts
+(a reindex does not save what it found). A reindex hands every block to the
+treasury wallet again and is slow: on a test box 5,000 blocks took eleven
+minutes. On the practice chain count on hours, with the index, the explorer
+and the bots stopped as well; for a block or two it is not worth it.
+
+Both were tried against a throwaway node before they went live.
+`tools/producer-check/` runs the producer on a chain of 5,200 blocks, just
+past the end of the reward, and checks who each block pays and what an
+unclean stop costs. The node's memory at the practice chain's length and
+beyond was measured separately.
 
 ## Backups
 

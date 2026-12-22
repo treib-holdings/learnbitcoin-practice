@@ -6,7 +6,7 @@ sign.
 
 | Part | What it does |
 |---|---|
-| Treasury | Holds every practice coin (mined at setup). Upkeep consolidates its small late-issuance coinbase coins, one batch per block at most. The node is asked only for the coins worth consolidating, and a treasury with none is looked at again after an hour (`CONSOLIDATE_EVERY_SECONDS`): the treasury is paid a reward with every block, so it holds a coin for every block ever made, and listing them all every minute once took the node down (see "When blocks stop coming" in `ops/README.md`). |
+| Treasury | Holds every practice coin (mined at setup). Upkeep consolidates its small late-issuance coinbase coins, one batch per block at most. The node is asked only for the coins worth consolidating, and a treasury with none is looked at again after an hour (`CONSOLIDATE_EVERY_SECONDS`): until December 2026 the treasury was paid a reward with every block, so it holds a coin for each of the chain's first 113,000 blocks, and listing them all every minute once took the node down (see "When blocks stop coming" in `ops/README.md`). |
 | Faucet | Pays a fixed amount (100,000 sats) to a learner's `bcrt1` address: one payment per address per day, a cap per minute. |
 | Pay-it-forward pot | Learners send coins to fresh `pot` addresses. A faucet payment spends the **oldest** pot coin first, so a newcomer's first coin traces on the explorer to a real earlier learner's payment. Pot coins stay locked until then. |
 | Refill | When the faucet's own coins drop below 2 BTC, the treasury sends 20 coins of 0.5 BTC, so faucet payments need one or two inputs. |
