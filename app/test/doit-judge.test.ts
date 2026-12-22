@@ -508,7 +508,7 @@ test('no-balances, the count: right for the number of rows, its own answer for t
 
 // -- waiting-room ------------------------------------------------------------------------------
 
-test('waiting-room: a payment, the block that takes it in, and six blocks on top', () => {
+test('waiting-room: a payment, the block that takes it in, and six confirmations', () => {
   const funded = chain(state([{ tx: 'c1', sats: 100_000 }]));
   // 1. Send a payment: an event. Judged: can one be sent.
   assert.deepEqual(open('waiting-room', at('waiting-room', 0, { chain: funded })), DO);
@@ -522,7 +522,7 @@ test('waiting-room: a payment, the block that takes it in, and six blocks on top
   assert.deepEqual(waits, { ...DO, txid: txid('a1'), waiting: { txid: txid('a1'), sentAt: NOW - 20_000, lost: false } });
   assert.equal(verdictOf('waiting-room', 2, at('waiting-room', 1, { history: [tx({ tx: 'a1', height: TIP })] }, sent)).is, 'met');
 
-  // 3. Six blocks on top, as a count. The block that holds it is the first.
+  // 3. Six confirmations, as a count. The block that holds it is the first.
   assert.equal(SIX_BLOCKS, 6);
   for (let confirmations = 1; confirmations <= 8; confirmations++) {
     const height = TIP - confirmations + 1;

@@ -306,7 +306,7 @@ test('a payment made before the page was loaded, or before the step was followed
   assert.deepEqual(changes(sentBefore, change(sentBefore, { lastSent: null })), []);
 });
 
-test('waiting-room: a payment, its block, and six blocks on top, each ticked when the world shows it', () => {
+test('waiting-room: a payment, its block, and six confirmations, each ticked when the world shows it', () => {
   const p = page();
   const here: WorldSpec = { route: { name: 'step', id: 'waiting-room' } };
   p.open('waiting-room');
@@ -847,7 +847,7 @@ test('how long a payment waited, seen by this page: to the nearest whole second,
 });
 
 test('how long a payment waited is told by the tick of its block, and by no later tick of the step', () => {
-  // Six blocks deep, with "A block takes it in" ticked long ago: the tick of "Six blocks on top" says nothing of the wait.
+  // Six blocks deep, with "A block takes it in" ticked long ago: the tick of "Six confirmations" says nothing of the wait.
   const deep = world({
     note: note({ 'waiting-room': started(2, { tx: txid('a1'), sentAt: NOW - 400_000 }) }, 'waiting-room'),
     history: [tx({ tx: 'a1', height: TIP - 5, time: null })],

@@ -278,7 +278,7 @@ export const en = {
   'part_no-balances_3': 'Read what one of your payments did',
   'part_waiting-room_1': 'Send a payment',
   'part_waiting-room_2': 'A block takes it in',
-  'part_waiting-room_3': 'Six blocks on top',
+  'part_waiting-room_3': 'Six confirmations',
   'part_the-seed_1': 'Show the 12 words',
   'part_the-seed_2': 'Write them on paper',
   'part_the-seed_3': 'Check three of them',
@@ -290,7 +290,7 @@ export const en = {
   // -- what to do in the part that is open: one or two sentences each --
   // "Hold some" says more: it is the first step, and explains each new thing itself.
   'guide_hold-some_1':
-    'A wallet is software that keeps the keys to your coins. Making one starts with a choice, with a passkey or without, and either is fine for practice. The wallet then shows you 12 words, which chapter {keysNumber} explains.',
+    'A wallet is software that keeps the keys to your coins. Making one starts with a choice, with a passkey or without, and either is fine for practice. The wallet then shows you 12 words, which chapter {keysNumber} of the Journey explains.',
   'guide_hold-some_2':
     'An address is where coins are sent, and your wallet shows one of its own on the Receive screen. The faucet hands practice coins to anyone who asks, so ask it there.',
   /** {seconds} is the time between two practice blocks. */
@@ -422,7 +422,7 @@ export const en = {
   // -- three of the 12 words --
   /** Follows the exception paragraph of the Restore screen (strings/restore.ts), above the three fields. */
   wordsOnce:
-    'A real wallet asks for this once, on its own screen, straight after it has shown you the words. Anything else that asks for your words, even for three of them (a web page, an email, a support chat), is the scam chapter {keysNumber} describes.',
+    'A real wallet asks for this once, on its own screen, straight after it has shown you the words. Anything else that asks for your words, even for three of them (a web page, an email, a support chat), is the scam chapter {keysNumber} of the Journey describes.',
   /** What a screen reader calls the three fields together. */
   wordsGroup: 'Three of the 12 words',
   wordsCheck: 'Check the three words',
@@ -441,7 +441,7 @@ export const en = {
   // -- before the wallet is removed: said plainly, and not counted against the lengths above --
   removeWarnTitle: 'Before you remove it',
   removeWarnFunded:
-    'With real money this drill is done before the wallet is funded (chapter {keysNumber}). Here the coins stay in, to show that the chain kept them.',
+    'With real money this drill is done before the wallet is funded (chapter {keysNumber} of the Journey). Here the coins stay in, to show that the chain kept them.',
   removeWarnNine:
     'Three right words do not prove the other nine. If the restore fails, this wallet and its practice coins are gone, which is what a wrong backup costs.',
   removeWarnKept:
@@ -743,7 +743,7 @@ export const es: Record<keyof typeof en, string> = {
   'part_no-balances_3': 'Lee lo que hizo uno de tus pagos',
   'part_waiting-room_1': 'Envía un pago',
   'part_waiting-room_2': 'Un bloque lo incluye',
-  'part_waiting-room_3': 'Seis bloques encima',
+  'part_waiting-room_3': 'Seis confirmaciones',
   'part_the-seed_1': 'Muestra las 12 palabras',
   'part_the-seed_2': 'Escríbelas en papel',
   'part_the-seed_3': 'Comprueba tres de ellas',
@@ -753,7 +753,7 @@ export const es: Record<keyof typeof en, string> = {
   'part_prove-the-backup_4': 'Encuentra tus monedas otra vez',
 
   'guide_hold-some_1':
-    'Una billetera es un programa que guarda las claves de tus monedas. Crearla empieza con una elección, con llave de acceso (passkey) o sin ella, y cualquiera de las dos sirve para practicar. Después la billetera te muestra 12 palabras, que el capítulo {keysNumber} explica.',
+    'Una billetera es un programa que guarda las claves de tus monedas. Crearla empieza con una elección, con llave de acceso (passkey) o sin ella, y cualquiera de las dos sirve para practicar. Después la billetera te muestra 12 palabras, que el capítulo {keysNumber} del Recorrido explica.',
   'guide_hold-some_2':
     'Una dirección es adonde se envían las monedas, y tu billetera muestra una suya en la pantalla Recibir. El faucet reparte monedas de práctica a quien las pide, así que pídeselas ahí.',
   'guide_hold-some_3':
@@ -856,7 +856,7 @@ export const es: Record<keyof typeof en, string> = {
   answerClosed: 'Esta pregunta ya no está abierta. Las partes de arriba muestran cómo va el paso ahora.',
 
   wordsOnce:
-    'Una billetera de verdad pide esto una sola vez, en su propia pantalla, justo después de mostrarte las palabras. Cualquier otra cosa que te pida tus palabras, aunque sean tres (una página web, un correo, un chat de soporte), es la estafa que describe el capítulo {keysNumber}.',
+    'Una billetera de verdad pide esto una sola vez, en su propia pantalla, justo después de mostrarte las palabras. Cualquier otra cosa que te pida tus palabras, aunque sean tres (una página web, un correo, un chat de soporte), es la estafa que describe el capítulo {keysNumber} del Recorrido.',
   wordsGroup: 'Tres de las 12 palabras',
   wordsCheck: 'Comprobar las tres palabras',
   wordsWrong: 'La palabra {n} no coincide.',
@@ -872,7 +872,7 @@ export const es: Record<keyof typeof en, string> = {
 
   removeWarnTitle: 'Antes de quitarla',
   removeWarnFunded:
-    'Con dinero de verdad, este ejercicio se hace antes de poner fondos en la billetera (capítulo {keysNumber}). Aquí las monedas se quedan dentro, para mostrar que la cadena las conservó.',
+    'Con dinero de verdad, este ejercicio se hace antes de poner fondos en la billetera (capítulo {keysNumber} del Recorrido). Aquí las monedas se quedan dentro, para mostrar que la cadena las conservó.',
   removeWarnNine:
     'Tres palabras correctas no comprueban las otras nueve. Si la restauración falla, esta billetera y sus monedas de práctica se pierden, que es lo que cuesta un respaldo equivocado.',
   removeWarnKept:

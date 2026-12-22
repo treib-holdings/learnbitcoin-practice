@@ -1051,7 +1051,7 @@ test('the strip says how long a payment has waited, that it is lost, and that th
     viewOf('waiting-room', { chain: coins, history: [tx({ tx: 'a1', height: 198 })], note: note({ 'waiting-room': started(2, { tx: txid('a1'), sentAt: NOW - 90_000 }) }, 'waiting-room') }),
   );
   assert.deepEqual(counting, { step: 'waiting-room', part: 3, parts: 3, says: { kind: 'part' } });
-  assert.equal(stripText(counting, 'en', NOW), 'Six blocks on top');
+  assert.equal(stripText(counting, 'en', NOW), 'Six confirmations');
   // Done.
   const done = stripView(viewOf('pass-it-on', { note: note({ 'pass-it-on': { started: true, doneAt: NOW, parts: { 1: true, 2: true, 3: true } } }, 'pass-it-on') }));
   assert.deepEqual(done, { step: 'pass-it-on', part: null, parts: 3, says: { kind: 'done' } });

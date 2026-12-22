@@ -260,11 +260,11 @@ test('the reader-facing name is "Do it", in Spanish "Hazlo", and never "lab"', (
 test('the sentence that follows the exception paragraph above the three word fields, word for word', () => {
   assert.equal(
     en.wordsOnce,
-    'A real wallet asks for this once, on its own screen, straight after it has shown you the words. Anything else that asks for your words, even for three of them (a web page, an email, a support chat), is the scam chapter {keysNumber} describes.',
+    'A real wallet asks for this once, on its own screen, straight after it has shown you the words. Anything else that asks for your words, even for three of them (a web page, an email, a support chat), is the scam chapter {keysNumber} of the Journey describes.',
   );
   assert.equal(
     es.wordsOnce,
-    'Una billetera de verdad pide esto una sola vez, en su propia pantalla, justo después de mostrarte las palabras. Cualquier otra cosa que te pida tus palabras, aunque sean tres (una página web, un correo, un chat de soporte), es la estafa que describe el capítulo {keysNumber}.',
+    'Una billetera de verdad pide esto una sola vez, en su propia pantalla, justo después de mostrarte las palabras. Cualquier otra cosa que te pida tus palabras, aunque sean tres (una página web, un correo, un chat de soporte), es la estafa que describe el capítulo {keysNumber} del Recorrido.',
   );
   // It stands under the paragraph the Restore screen carries, in the same notice. Both name the keys chapter,
   // so both are drawn through the table of chapters.
@@ -335,8 +335,8 @@ test('"Hold some" says one plain sentence for each new thing, and what is coming
   assert.match(wallet ?? '', /^A wallet is software that keeps the keys to your coins\./);
   // What is coming: a choice, either way fine for practice, and 12 words that the keys chapter explains.
   assert.match(wallet ?? '', /with a passkey or without, and either is fine for practice/);
-  assert.ok((wallet ?? '').endsWith('12 words, which chapter {keysNumber} explains.'));
-  assert.ok((es['guide_hold-some_1'] ?? '').endsWith('12 palabras, que el capítulo {keysNumber} explica.'));
+  assert.ok((wallet ?? '').endsWith('12 words, which chapter {keysNumber} of the Journey explains.'));
+  assert.ok((es['guide_hold-some_1'] ?? '').endsWith('12 palabras, que el capítulo {keysNumber} del Recorrido explica.'));
   assert.match(coins ?? '', /^An address is where coins are sent/);
   assert.match(coins ?? '', /The faucet hands practice coins to anyone who asks/);
   assert.match(confirm ?? '', /On Bitcoin a block comes about every 10 minutes; here, about every \{seconds\} seconds\.$/);
@@ -359,11 +359,11 @@ test('"Hold some" says one plain sentence for each new thing, and what is coming
 test('before the wallet is removed the screen says plainly what the drill is, and what it costs', () => {
   assert.equal(
     en.removeWarnFunded,
-    'With real money this drill is done before the wallet is funded (chapter {keysNumber}). Here the coins stay in, to show that the chain kept them.',
+    'With real money this drill is done before the wallet is funded (chapter {keysNumber} of the Journey). Here the coins stay in, to show that the chain kept them.',
   );
   assert.equal(
     es.removeWarnFunded,
-    'Con dinero de verdad, este ejercicio se hace antes de poner fondos en la billetera (capítulo {keysNumber}). Aquí las monedas se quedan dentro, para mostrar que la cadena las conservó.',
+    'Con dinero de verdad, este ejercicio se hace antes de poner fondos en la billetera (capítulo {keysNumber} del Recorrido). Aquí las monedas se quedan dentro, para mostrar que la cadena las conservó.',
   );
   assert.match(en.removeWarnNine ?? '', /^Three right words do not prove the other nine\. If the restore fails, this wallet and its practice coins are gone, which is what a wrong backup costs\.$/);
   assert.match(en.removeWarnKept ?? '', /^A wallet restored from its 12 words is kept in this browser with those words, also when it was opened with a passkey before\.$/);
@@ -615,7 +615,10 @@ test('six confirmations are the payment\'s own block and five on top: no sentenc
   assert.match(es['lede_waiting-room'] ?? '', /^Envías un pago y lo ves esperar, entrar en un bloque y llegar a seis confirmaciones\./);
   assert.match(en['done_waiting-room'] ?? '', /^Your payment reached six confirmations: its own block and five on top\./);
   assert.match(es['done_waiting-room'] ?? '', /^Tu pago llegó a seis confirmaciones: su propio bloque y cinco encima\./);
-  for (const key of ['lede_waiting-room', 'done_waiting-room', 'guide_waiting-room_3', 'guide_waiting-room_3_minute', 'guide_waiting-room_3_seconds']) {
+  // The part's own name says the same. Until December 2026 it was "Six blocks on top".
+  assert.equal(en['part_waiting-room_3'], 'Six confirmations');
+  assert.equal(es['part_waiting-room_3'], 'Seis confirmaciones');
+  for (const key of ['lede_waiting-room', 'done_waiting-room', 'part_waiting-room_3', 'guide_waiting-room_3', 'guide_waiting-room_3_minute', 'guide_waiting-room_3_seconds']) {
     assert.doesNotMatch(en[key] ?? '', /six blocks on top|under six/i, key);
     assert.doesNotMatch(es[key] ?? '', /seis bloques encima|debajo de seis/i, key);
   }
