@@ -90,6 +90,55 @@ hour, and the node runs with one memory pool (`MALLOC_ARENA_MAX=1` in
 The treasury no longer gains a coin with every block either: see the next
 section.
 
+## When the wallet stops at an old block
+
+The bots send "electrs is N blocks behind the node" when the index has fallen
+more than three blocks behind. The wallet, Sparrow and the explorer's address
+pages read the index (electrs), so they show an old newest block while the
+node goes on making new ones. Look in this order, on the server:
+
+```sh
+docker exec router wget -q -O- http://electrs:3000/blocks/tip/height   # the index
+ops/cli.sh getblockcount                                               # the node
+docker logs --since 1h electrs 2>&1 | grep " index: "                  # what run-electrs.sh did
+```
+
+What happened on December 23, 2026: electrs looks the node's address up once,
+when it starts. Docker gives a starting container the lowest free address on
+the network. The nightly backup stops the producer, the bots and the node, so
+three addresses are free when the node starts again. Until then the node had
+held the lowest of the three, and got it back every night. A reboot the day
+before had dealt the addresses anew, the node came back from the backup at the
+address the producer had held, and electrs went on knocking on the node's old
+one. It reports that as a warning and prints errors only, so its log stayed
+empty. The index stood still for 18 minutes, until electrs was restarted by
+hand.
+
+Since then electrs is started by `ops/electrs/run-electrs.sh`. The script
+looks the node's name up, hands electrs the address, and looks again every
+five seconds. When the name leads to another address, nothing answers any
+more at the old one and the node answers at the new one, it stops electrs and
+starts it again there, in the same container, and writes a line
+(`index: the node moved from ... to ...`). electrs writes an error line of
+its own when it is stopped that way, and the bots may send "electrs is not
+answering" and "recovered" a minute apart: on such a night both are the cure
+at work. `tools/index-check/` reproduces the failure on a throwaway network
+and checks the cure.
+
+The script cures this one cause. Should the index stand still for another
+reason, `docker compose restart electrs` is safe at any time: it is back
+within seconds and catches up by itself. The index's health in `docker ps`
+says whether electrs answers; "Up" alone says only that the script runs.
+
+Two things to know when changing it. The container keeps the copy of the
+script it was started with: after a change, `docker compose restart electrs`.
+And the script has to be on the server before a `compose.yaml` that names it,
+or Docker makes a folder in its place.
+
+The explorer has the same weakness in one place of its own: its web container
+looks `mempool-api` up once, at its start. If the explorer's pages load but
+show no data after a restart, `docker compose restart mempool-web`.
+
 ## The block producer
 
 `ops/producer/producer.sh` makes one block every 30 seconds. Two things about

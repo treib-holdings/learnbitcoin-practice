@@ -78,13 +78,21 @@ services:
       bitcoind:
         condition: service_healthy
     user: "1000:1000"
+    # electrs looks the node's address up once, at its start, and the node's
+    # address can change when several containers are restarted together. The
+    # script hands electrs the address and starts it again when the node has
+    # moved (see "When the wallet stops at an old block" in README.md).
+    entrypoint: ["/bin/sh", "/electrs/run-electrs.sh"]
+    environment:
+      NODE_RPC: bitcoind:18443
     volumes:
       - /data/bitcoin:/data/bitcoin:ro
       - /data/electrs:/data/electrs
+      - ./electrs/run-electrs.sh:/electrs/run-electrs.sh:ro
     command:
       - --network=regtest
       - --daemon-dir=/data/bitcoin
-      - --daemon-rpc-addr=bitcoind:18443
+      # No --daemon-rpc-addr: run-electrs.sh adds it, with the node's address.
       - --db-dir=/data/electrs
       # No --cookie: electrs reads Core's cookie file from the daemon dir. (It
       # prints its whole config at start, so a password here would land in logs.)
@@ -97,6 +105,13 @@ services:
       # 15,000 coins the list is about 3 MB, under the 4 MiB the Worker reads.
       - --utxos-limit=15000
       - --timestamp
+    healthcheck:
+      # "Up" says only that run-electrs.sh runs. This says electrs answers.
+      test: ["CMD-SHELL", "curl -sf -m 3 http://127.0.0.1:3000/blocks/tip/height > /dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
 
   mempool-db:
     <<: *common
